@@ -4,6 +4,9 @@
 BASIC programs at the same time** — each one a complete, private 48K
 Spectrum you can switch between at the touch of a button.
 
+It has been tested on a Kickstarter 3 version of the ZX Spectrum Next, but
+should be able to run on a KS1 and KS2 too.
+
 It is the original 1982 Sinclair 48K BASIC ROM, **patched in place** — not a
 rewrite and not an emulator. The BASIC, the editor, the character set, the
 error reports and the whole look-and-feel are untouched Sinclair code. The
