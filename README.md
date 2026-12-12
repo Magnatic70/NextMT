@@ -11,6 +11,9 @@ patch adds a small preemptive kernel (a round-robin scheduler at 50 Hz)
 in memory the original ROM never used, and gives six tape-era commands a
 new job — because a Spectrum Next with an SD card no longer needs them.
 
+**I built it using Vibe CLI from Mistral. It did the heavy lifting
+assembly programming. All ideas and architecture of the kernel are mine.**
+
 ## What it can do
 
 - Run up to **12 programs at once** on a standard 1 MB Spectrum Next
