@@ -392,15 +392,18 @@ build_m2() {
         # (P-LLIST: class $05 -> bare $00, DEFW -> taskl_stub; the
         # stub itself rides inside the existing 0767-07EF allowance)
         # 31KH 4g/4h: 1B0A-1B0F (P-MOVE -> P-SEND: [$08][$2C][$06][$00]
-        # [DEFW send_stub], an exact 6-byte fit), 386E-3920 (the S-LOOP-1
+        # [DEFW send_stub], an exact 6-byte fit), 386E-3936 (the S-LOOP-1
         # walk relay RELOCATED from $07A3 into the stock ROM's own dead
-        # $FF filler, + sc_recv the $D6 RECV function + send_stub; the
-        # VERIFY -> RECV / MOVE -> SEND display swaps ride inside the
-        # 0095-0204 re-emit; the old $07A3-$07B5 relay home reverts to
-        # stock tape bytes -- still covered by the 0767-07EF allowance;
-        # 31KJ: 3920 covers the IPC-probe build's send_stub at $38E0,
-        # the plain build's $38AC sits inside)
-        [[ "$mbase" == "nextmt_m4" || "$mbase" == "nextmt_m5" ]] && rrange="$rrange,060F-0610,0632-0633,1B12-1B14,1B15-1B16,14FA-1507,1525-1536,2500-2502,0890-08B3,0095-0204,006A-0072,1B02-1B05,1B06-1B08,1ADC-1ADE,1B0A-1B0F,386E-3920"
+        # $FF filler, + sc_recv the $D6 RECV function + send_stub + the
+        # 8c EXPAND-ONE scroll wrapper split across $3920-$3924 (ROM
+        # half) and $392C-$392D (its ei/ret tail); the VERIFY -> RECV /
+        # MOVE -> SEND display swaps ride inside the 0095-0204 re-emit;
+        # the old $07A3-$07B5 relay home reverts to stock tape bytes --
+        # still covered by the 0767-07EF allowance; 31KJ: 3920 covers
+        # the IPC-probe build's send_stub at $38E0, the plain build's
+        # $38AC sits inside), 0D2D-0D2F (8c: EXPAND-ONE's CALL $0E00
+        # repointed at the wrapper; the stock LD B,$18 at $0D2B stays)
+        [[ "$mbase" == "nextmt_m4" || "$mbase" == "nextmt_m5" ]] && rrange="$rrange,060F-0610,0632-0633,1B12-1B14,1B15-1B16,14FA-1507,1525-1536,2500-2502,0890-08B3,0095-0204,006A-0072,1B02-1B05,1B06-1B08,1ADC-1ADE,1B0A-1B0F,386E-392D,0D2D-0D2F"
         nex_romdiff "$nexpay" out/romdiff_${mbase#nextmt_}.txt "$rrange"
     fi
     LC_ALL=C perl -e 'local $/; my $diag = shift @ARGV; my $m4 = shift @ARGV; my $m5 = shift @ARGV; my $vz = shift @ARGV; my $n=<>;
@@ -474,6 +477,17 @@ build_m2() {
         # CP $D6 (the RECV divert) sits at $3873
         exit 32 if ($m4 && substr($n,0x386E,2) ne "\xFE\xD3");
         exit 35 if ($m4 && substr($n,0x3873,2) ne "\xFE\xD6");
+        # 8c EXPAND-ONE scroll wrapper: the $0D2D CALL repointed at the
+        # wrapper (stock LD B,$18 at $0D2B intact, stock POP AF/DEC A at
+        # $0D30 intact); ROM half at $3920 = DI; NEXTREG $51,16 (the
+        # Z80N native ED 91 -- the first attempt hand-rolled the $243B
+        # select port and remapped NOTHING, crashing task 0) -- fetch
+        # continues in the KERNEL page at the same address; ei/ret tail
+        # at $392C
+        exit 36 if ($m4 && substr($n,0x0D2B,2) ne "\x06\x18");
+        exit 37 if ($m4 && substr($n,0x0D2D,3) ne "\xCD\x20\x39");
+        exit 38 if ($m4 && substr($n,0x3920,5) ne "\xF3\xED\x91\x51\x10");
+        exit 39 if ($m4 && substr($n,0x392C,2) ne "\xFB\xC9");
         # 31JS 4c: sc_task opens with CALL SYNTAX-Z ($2530)
         exit 33 if ($m4 && substr($n,0x85E,3) ne "\xCD\x30\x25");
         # per-function wiring: both JP targets in the kernel window ($2000-
@@ -533,6 +547,10 @@ build_m2() {
         33) nex_die "sc_task SYNTAX-Z entry not present at \$085E" ;;
         34) nex_die "k_mkroom RET not intact at \$07A2 (the 31JV collision guard)" ;;
         35) nex_die "sc_loop CP \$D6 divert not present at \$3873" ;;
+        36) nex_die "8c: stock LD B,\$18 not intact at \$0D2B" ;;
+        37) nex_die "8c: EXPAND-ONE CALL not repointed at \$0D2D" ;;
+        38) nex_die "8c: EXPAND-ONE wrapper ROM half not present at \$3920" ;;
+        39) nex_die "8c: EXPAND-ONE wrapper ei/ret tail not present at \$3935" ;;
     esac
 
     # payload 2: kernel bank 8 -- k_tick at page 16 offset 0
@@ -562,6 +580,10 @@ build_m2() {
         exit 7 if index($b, "\xED\xB0") < 0;           # LDIR (zero-fill/copies)
         # M4-only: SPI data-port access (OUT (C),A = ED 79 / IN A,(C) = ED 78)
         exit 14 if ($m4 && index($b, "\xD3\xEB") < 0);
+        # M4-only: 8c wrapper kernel half at page-16 offset $1925 (window
+        # $3925, 7 bytes): CALL $0E00; NEXTREG $51,13 -- the same-address
+        # pairing partner of the ROM half at $3920
+        exit 15 if ($m4 && substr($b,0x1925,7) ne "\xCD\x00\x0E\xED\x91\x51\x0D");
         exit 0;' "$diag" "${M4:-0}" "$nexpay"
     case $? in
         1) nex_die "kernel bank must start with k_tick (state save, not the border beacon)" ;;
@@ -574,6 +596,7 @@ build_m2() {
         12) nex_die "octal recorder digit writer not found in kernel" ;;
         13) nex_die "plain kernel must contain no border (OUT \$FE) writes" ;;
         14) nex_die "M4 kernel missing SPI data-port write (OUT \$EB,A)" ;;
+        15) nex_die "8c EXPAND-ONE wrapper kernel half missing at page-16 offset \$1928" ;;
     esac
 
     # payload 3: bootstrap bank (entry bank 9)

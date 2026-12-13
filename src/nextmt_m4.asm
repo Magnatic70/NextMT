@@ -285,6 +285,13 @@ SEND_STUB_ROM   = $38E0
 SEND_STUB_ROM   = $38AC             ; 31KH 4g: send_stub, the SEND
                                      ; statement front (MOVE retired)
         ENDIF
+EXPAND_WRAP_ROM = $3920             ; 8c: EXPAND-ONE scroll wrapper, ROM
+                                     ; half (see expand_wrap below; the
+                                     ; kernel half pairs at the SAME
+                                     ; address in page 16)
+KERNEL_WRAP_OFF = $3925             ; 8c: the wrapper's kernel half, in
+                                     ; the page-16 window (free: kernel
+                                     ; data ends at offset $1756)
 STUB_CAT        = $05C5             ; USR 1477 (fn 14, CAT_TAP)
 CAT_TRAMP_ROM   = $05CF             ; CAT keyword trampoline + print phase
 P_CAT_ROM       = $1B14             ; P-CAT entry (class $00 + DEFW, addr patched)
@@ -1276,6 +1283,75 @@ send_stub:
 
         ASSERT $ <= $3920           ; well inside the $386E-$3CFF filler
                                     ; (31KJ probe: send_stub at $38E0)
+
+; ---------------------------------------------------------------------------
+; 8c EXPAND-ONE SCROLL WRAPPER (roadmap 8c, the character-corruption fix).
+; THE BUG (disassembly-proven 2026-12-14, the full engine walk $0DFE-$0EB5):
+; the stock scroll engine moves the screen up one row as, per scanline
+; s = 0..7, a 32-byte "hop" strip with DEST = S-$720 (the even path,
+; B&7 = 0 -- $0E0D-$0E17) followed by a 224-byte bulk LDIR with DEST =
+; SRC-$20 ($0E19-$0E29).  EXPAND-ONE calls it with B=$18, so S =
+; addr(0,s) = $4000+s*$100 and the hop strips land at $38E0+s*$100 --
+; EIGHT 32-byte strips: $38E0/$39E0/$3AE0/$3BE0 (invisible: the dead
+; $FF filler; the plain build's patch code ends at $38D0, below the
+; floor) and $3CE0/$3DE0/$3EE0/$3FE0 (glyph codes 28-31/60-63/92-95/
+; 124-127 -- the hardware census: '<','>','\',']','^','_' garbled,
+; '=','?','|','~' blanked, '@','[','a' clean in the $E0 gaps).  The
+; CL-SCROLL path ($0DFE, B=$17) takes the odd path ($0E19: B&7 = 7,
+; the "jr nz" SKIPS the -$720 strip every iteration) and never writes
+; below $4000 -- EXONERATED, hardware AND disassembly agree.  On a
+; real 48K the sub-$4000 dests are ROM (writes ignored); on NextMT
+; slot 1 = WRITABLE page 13, so the strips spray screen bytes over
+; the font plate -- the "corrupted characters" of long-line editing.
+; THE FIX: remap slot 1 to the KERNEL page for the duration of the
+; engine call -- the spray then hits page 16's free tail (kernel data
+; ends at window $3756 = offset $1756, and the spray offsets
+; $18E0-$1FFF are all free; the only live bytes there are the $3FF0
+; syscall stack, stale in task context, and DI keeps any tick from
+; switching context mid-spray).  The engine reads ONLY $4000+ (the
+; walk sources are screen rows; proven by the same disassembly), so
+; the remap is invisible to it.  THE SPLIT-PAGE SHAPE: the remap
+; instructions sit at slot-1 addresses, so the byte right after each
+; NEXTREG is fetched from the NEWLY mapped page -- the same-address
+; pairing: the ROM half runs to $3924, the kernel half (ORG $3925 in
+; the page-16 section below) continues at $3925 and runs to $392B,
+; then the ROM half resumes at $392C.  THE Z80N NATIVE NEXTREG (ED 91
+; rr nn) is MANDATORY here: it clobbers NO registers (B=$18 flows from
+; the stock `LD B,$18` at $0D2B straight into the engine) -- the first
+; attempt hand-rolled the $243B select-port dance, which remapped
+; NOTHING, fell through into $FF filler (RST $38) and crashed task 0
+; (park/resume thrash) while suppressing the scroll in children.
+; The wrapper halves sit at $3920-$392D, inside the permanent gap
+; between the s=0 ($38E0-$38FF) and s=1 ($39E0-$39FF) strips.
+; ---------------------------------------------------------------------------
+        ORG EXPAND_WRAP_ROM
+expand_wrap:                        ; entered via the patched CALL at
+                                    ; $0D2D (slot 0); slot 1 = page 13
+        di                          ; no tick mid-spray: a tick would
+                                    ; restore slot 1 = 13 and the rest
+                                    ; of the walk would spray the font
+        nextreg $51, PAGE_KERNEL    ; slot 1 -> page 16; fetch continues
+                                    ; at $3925 in the KERNEL page
+                                    ; (expand_wrap_k)
+        ORG $392C
+expand_wrap_r:                      ; kernel half restored slot 1 = 13,
+                                    ; fetch resumed here in the ROM page
+        ei
+        ret                         ; -> $0D30, the stock POP AF / DEC A
+        ASSERT $ <= $392E           ; ROM halves end at $392D, inside
+                                    ; the $386E-$3CFF filler, clear of
+                                    ; the $39E0 spray strip
+
+; ---------------------------------------------------------------------------
+; 8c THE PATCHED CALL SITE: EXPAND-ONE's engine call.  Stock bytes at
+; $0D2B-$0D2F: [06 18][CD 00 0E] = LD B,$18; CALL $0E00.  ONLY the CALL
+; operand is repointed at expand_wrap; B=$18 keeps its stock setup and
+; NOTHING in the wrapper clobbers it on the way to the engine.
+; ---------------------------------------------------------------------------
+        ORG $0D2D
+        call EXPAND_WRAP_ROM
+        ASSERT {b $0D2B} == $06 && {b $0D2C} == $18 ; stock LD B,$18
+        ASSERT {b $0D30} == $F1 && {b $0D31} == $3D ; stock POP AF/DEC A
 
 ; ---------------------------------------------------------------------------
 ; 31GB WILD-PARK PC LATCH (k_wpcl, $07B6 -- the dead stock tape-loading
@@ -6988,6 +7064,30 @@ KTCB:                                ; 16 TCBs, base + id*48 (§6.2)
         ; was a half-page convention; the 2026-11-17 kill/active syscalls
         ; pushed the REC build past it.)
         ASSERT $ - $2000 <= $2000    ; M4 stays within page 16
+
+; ---------------------------------------------------------------------------
+; 8c EXPAND-ONE WRAPPER, KERNEL HALF (pairs with expand_wrap at the SAME
+; address in the ROM page -- see the full comment there).  Runs with
+; slot 1 = THIS page (the spray victim): the engine's eight sub-$4000
+; hop strips land at window $38E0-$3FFF (offsets $18E0-$1FFF), all
+; free -- kernel data ends at window $3756 (offset $1756) and the $3FF0
+; syscall stack is stale in task context (EXPAND-ONE never runs inside
+; a syscall; DI blocks ticks for the duration).  NOTHING here clobbers
+; registers: B=$18 flows from the stock $0D2B setup straight into the
+; engine, and the Z80N native NEXTREG (ED 91) touches no registers at
+; all.  The closing NEXTREG hands slot 1 back to page 13 and fetch
+; resumes at $392C in the ROM page (expand_wrap_r: ei/ret).
+; ---------------------------------------------------------------------------
+        ORG KERNEL_WRAP_OFF
+expand_wrap_k:
+        call $0E00                  ; the stock scroll engine; its spray
+                                    ; hits this page's free tail
+        nextreg $51, PAGE_ROM_HI    ; slot 1 -> page 13; fetch continues
+                                    ; at $392C, back in the ROM page
+                                    ; (expand_wrap_r)
+        ASSERT $ <= $392C           ; ends at $392B, inside the gap
+                                    ; between the $38E0 and $39E0
+                                    ; spray strips
 
 ; ===========================================================================
 ; Part 3.5 -- page 17: the SD-write/save module (31HA phase 2)
