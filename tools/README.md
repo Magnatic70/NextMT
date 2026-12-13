@@ -31,7 +31,7 @@ python3 tools/mktap.py tests/src/NAME.BAS [more.bas ...] \
   are rejected — rewrite them as expressions (e.g. `a*360/256`, not
   `1.40625`).
 - ZX BASIC rules apply to the source: FOR control variables must be a
-  single letter, string arrays are `DIM a$(n)` for n+1 elements, and
+  single letter, string arrays are `DIM a$(n)` for n elements, and
   so on — the tokenizer does not validate syntax, the machine does.
 
 ## Verify with detap.py
