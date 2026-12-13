@@ -1,0 +1,26 @@
+10 REM NEXTMT MISSION CONTROL - NAV STATION (CHILD)
+20 REM Parks on ch 1, plots the satellite on its orbit.
+30 REM All prints AT-positioned: this task NEVER scrolls.
+40 BORDER 0: PAPER 0: INK 2: BRIGHT 1: CLS
+50 PRINT "NAV STATION - ORBIT MAP"
+60 REM the orbit ring (dotted ellipse)
+70 FOR i=0 TO 255 STEP 8
+80 LET r=i/256*2*PI
+90 PLOT 128+INT (104*SIN r),88+INT (64*COS r)
+100 NEXT i
+110 REM the planet
+120 INK 6: CIRCLE 128,88,12
+130 INK 2
+140 PRINT AT 21,0;"PARKED - AWAITING TELEMETRY"
+145 LET px=128: LET py=88
+150 REM ---- main loop ----
+160 LET a=RECV 1
+170 LET r=a/256*2*PI
+180 LET x=128+INT (104*SIN r): LET y=88+INT (64*COS r)
+190 OVER 1
+200 PLOT px,py
+210 PLOT x,y
+220 OVER 0
+230 LET px=x: LET py=y
+240 PRINT AT 21,0;"SAT X=";x;" Y=";y;"  "
+250 GOTO 160
