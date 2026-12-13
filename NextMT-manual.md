@@ -432,6 +432,7 @@ LOAD "0:LETTERS" DATA a$()         REM a string array into variable a$
 
 ```basic
 SAVE "1:MYPROG"                    REM this task's BASIC program
+SAVE "1:MYPROG" LINE 1000          REM ...and auto-run it from line 1000
 SAVE "1:PICTURE" SCREEN$           REM this task's screen
 SAVE "1:CODEBLK" CODE 30000,1000    REM raw code: start,length
 SAVE "1:NUMBERS" DATA n()          REM a numeric array
@@ -441,6 +442,10 @@ SAVE "1:LETTERS" DATA a$()         REM a string array
 - The extension is always `.TAP`: `SAVE "1:MYPROG"` writes
   `MYPROG.TAP`. The base name is at most 8 characters.
 - Saving over an existing file simply replaces it.
+- `LINE` gives the program an **auto-start**: after a `LOAD`, and in any
+  task spawned with `TASK_N "1:MYPROG"`, the program runs from that
+  line by itself — exactly like `SAVE ... LINE` on tape. A save without
+  `LINE` simply loads and waits.
 - The file is a plain, standard TAP file: real Spectrums and emulators
   can load it too.
 - **A failed SAVE is a real BASIC error**: the program stops with

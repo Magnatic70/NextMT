@@ -4023,10 +4023,10 @@ k_sys_save:
         ld (k_ldtype),a             ; 1e: stage the type for swt3 phase 6
                                     ; (2/3 = DATA numeric/char, phase C)
         ld a,(PB_START)             ; 1e: CODE start / the DATA array data
-        ld l,a                      ; pointer ride along (dead cells for a
-        ld a,(PB_START+1)           ; BASIC save; the load engine owns them
-        ld h,a                      ; otherwise)
-        ld (k_ldstart),hl
+        ld l,a                      ; pointer ride along; 10a: a BASIC
+        ld a,(PB_START+1)           ; save stages the auto-start LINE
+        ld h,a                      ; number (the descriptor param1 the
+        ld (k_ldstart),hl           ; stock SA-LINE put there)
         ld a,(PB_LEN)
         ld l,a
         ld a,(PB_LEN+1)
@@ -4038,6 +4038,21 @@ k_sys_save:
         ld a,(PB_ANAME)             ; 1e phase C: the DATA save carries
         ld (k_datnm),a             ; the array's name letter for the
                                     ; header param1 hi + the load engine
+        ; 10a: k_ldstart doubles as the BASIC auto-start line (the
+        ; keyword path's descriptor param1 from SA-LINE).  ONLY the
+        ; keyword path stages a valid value there; the f$/USR path's
+        ; PB_START is the CODE start cell -- dead for BASIC, and a
+        ; stale value (the shared $5B02 plate cell) must never become
+        ; an unintended auto-start: default it to the stock $8000.
+        ld a,(PB_TYPE)
+        or a
+        jr nz,.asok
+        ld a,(PB_NAMESRC)
+        or a
+        jr nz,.asok
+        ld hl,$8000
+        ld (k_ldstart),hl
+.asok:
 .tyok:  ld a,(PB_NAMESRC)
         or a
         jr nz,.inline
@@ -8642,12 +8657,23 @@ swt3_main:
         ld (de),a                   ; [19]
         inc de
         jr .p2d
-.p1b:   xor a
-        ld (de),a                   ; [16] param1 lo = $00
+.p1b:   ; 10a: a real BASIC SAVE (mode 1) writes the staged auto-start
+        ; LINE number into param1 -- k_ldstart = the descriptor param1
+        ; the stock SA-LINE/SA-ALL path put there ($xx80 = no auto-start,
+        ; the stock convention; the loader tests bit 6-7 of the hi byte
+        ; via k_fixup_prog's and $C0).  The x=23 probe (mode 0) keeps
+        ; the stock $0080 default (no auto-start).
+        ld a,(k_swtmode)
+        dec a
+        ld hl,$8000
+        jr nz,.p1bn
+        ld hl,(k_ldstart)
+.p1bn:  ld a,l
+        ld (de),a                   ; [16] param1 lo (LINE number lo)
         inc de
-        ld a,$80
-        ld (de),a                   ; [17] param1 hi = $80: no autostart
-        inc de
+        ld a,h
+        ld (de),a                   ; [17] param1 hi (LINE number hi;
+        inc de                      ; bit 7 set = no auto-start)
         ld hl,(swt_total)
         dec hl
         ld a,l
