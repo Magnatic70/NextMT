@@ -93,5 +93,4 @@ is the hardware test suite.
 ## Limitations
 
 No directories or long file names yet (8.3 in the card root, `.TAP`
-only); `MERGE` still reports `Nonsense in BASIC`; BREAK-key handling and
-a few editor rough edges are on the roadmap.
+only); BREAK-key handling is on the roadmap.
