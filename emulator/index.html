@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NextMT Explorer</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; background: #101014; color: #ddd;
+      font: 14px/1.4 system-ui, sans-serif;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 12px;
+    }
+    #screen {
+      image-rendering: pixelated;
+      background: #000;
+      width: 640px; height: 512px;
+      max-width: 96vw; height: auto; aspect-ratio: 320/256;
+    }
+    /* zoom levels: native 320x256 x2 (default) / x3 / x4 */
+    #screen.z3 { width: 960px; }
+    #screen.z4 { width: 1280px; }
+    .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .bar button { font: inherit; padding: 4px 12px; }
+    #status { font: 12px/1.4 ui-monospace, monospace; color: #9aa; }
+    .led { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+      background: #444; margin-right: 4px; vertical-align: middle; }
+    .led.ok { background: #5c5; }
+    .led.warn { background: #f95; }
+    h1 { font-size: 16px; margin: 4px 0 0; font-weight: 600; }
+    p.hint { margin: 0; color: #889; font-size: 12px; }
+    #vkb { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+    .vkb-row { display: flex; gap: 4px; justify-content: center; }
+    .vkb-key {
+      font: 12px/1.2 ui-monospace, monospace; padding: 7px 0; width: 52px;
+      background: #2a2a32; color: #ddd; border: 1px solid #3c3c46;
+      border-radius: 4px; cursor: pointer; user-select: none;
+      white-space: pre; touch-action: none;
+    }
+    .vkb-key:hover { background: #38384a; }
+    .vkb-key.down { background: #4c7a4c; border-color: #6fae6f; }
+    .vkb-key.wide { width: 92px; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <h1>NextMT Explorer <span id="ver" style="color:#889"></span></h1>
+  <div class="bar">
+    <input type="file" id="nexfile" accept=".nex" />
+    <button id="reset" disabled>Reset</button>
+    <button id="drive" disabled>DRIVE (F2)</button>
+    <button id="shot" disabled>Screenshot</button>
+    <label><input type="checkbox" id="turbo" checked /> 28 MHz feel (unthrottled pacing)</label>
+  </div>
+  <div class="bar" id="cardbar">
+    <span id="card0row">
+      <label>card 0 (c:): <input type="file" id="card0" accept=".img,.bin,.dsk" /></label>
+      <button id="card0eject" disabled>eject</button>
+      <button id="card0revert" disabled>revert</button>
+      <button id="card0save" disabled>save .img</button>
+      <span id="card0stat" style="color:#889"></span>
+    </span>
+    <span id="card1row">
+      <label>card 1 (d:): <input type="file" id="card1" accept=".img,.bin,.dsk" /></label>
+      <button id="card1eject" disabled>eject</button>
+      <button id="card1revert" disabled>revert</button>
+      <button id="card1save" disabled>save .img</button>
+      <span id="card1stat" style="color:#889"></span>
+    </span>
+    <button id="sync5">sync5: connect</button>
+    <span id="sync5stat" style="color:#889">bridge: off</span>
+  </div>
+  <div class="bar">
+    <span>zoom:</span>
+    <button id="z2">2x</button>
+    <button id="z3">3x</button>
+    <button id="z4">4x</button>
+  </div>
+  <canvas id="screen" width="320" height="256"></canvas>
+  <div id="vkb"></div>
+  <div id="status"><span class="led" id="led"></span>no machine loaded</div>
+  <p class="hint">Keys: bare = K/L mode, Ctrl = Caps Shift, Alt = Symbol Shift,
+  Shift+letter = upper case. DRIVE = F2. Esc = E-mode entry (CS+SS together);
+  then Alt+digits type the E-layer tokens (Alt+4 = TASK_N etc.). The on-screen
+  keyboard always works when a browser shortcut steals the combo. The last
+  loaded ROM and both card images are remembered: reload the page and the
+  whole session (ROM + cards, with their written files) comes back; card
+  changes are also saved when the window closes.</p>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
