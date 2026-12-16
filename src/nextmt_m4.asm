@@ -7713,11 +7713,12 @@ fat_alloc:
         or a
         jr nz,.ap1
 .afree: pop hl
-        ld a,(swt_clu)             ; record the free cluster
-        ld (ix+0),a
-        ld a,(swt_clu+1)
-        ld (ix+1),a
-        ld a,(swt_clu+2)
+        push hl                     ; 31KY: keep the entry pointer -- the
+        ld a,(swt_clu)             ; cnt bookkeeping below clobbered hl
+        ld (ix+0),a                 ; (ld hl,(swt_cnt)), so after the first
+        ld a,(swt_clu+1)            ; free entry the scan resumed from a
+        ld (ix+1),a                 ; wild pointer and recorded at most one
+        ld a,(swt_clu+2)            ; free cluster per FAT sector
         ld (ix+2),a
         ld a,(swt_clu+3)
         ld (ix+3),a
@@ -7731,8 +7732,9 @@ fat_alloc:
         ld de,(swt_want)
         or a
         sbc hl,de
-        jp z,.blink                 ; enough: link them up
-        jr .askip                    ; still advance the running cluster
+        pop hl                      ; entry pointer back (pop keeps flags)
+        jr nz,.askip                ; still advance the running cluster
+        jp .blink                   ; enough: link them up
 .ap1:   pop hl
 .askip: ; advance the running cluster number (32-bit inc)
         ld a,(swt_clu)
@@ -8848,11 +8850,13 @@ swt3_main:
 .cl:    ld de,(swt_cb)              ; clusters = ceil(frem / cb)
         add hl,de
         inc bc
-        ld de,(swt_frem)
-        or a
-        sbc hl,de
-        jr c,.cl
-        ld a,b
+        push hl                     ; 31KY: the sbc below DESTROYED the
+        ld de,(swt_frem)            ; accumulator (hl := hl-frem mod 64K),
+        or a                        ; so the loop could never count past 2
+        sbc hl,de                   ; (ncl=2 for every multi-cluster file:
+        pop hl                      ; pop keeps the flags) -- invisible on
+        jr c,.cl                    ; pmark's card (32K clusters, ncl=1) but
+        ld a,b                      ; fatal on any small-cluster FAT32
         or a
         jp nz,.io                   ; > 255 clusters
         ld a,c
