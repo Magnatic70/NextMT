@@ -1,0 +1,122 @@
+10 REM MTCHLD - NextMT test child: cmd on ch1, result byte on ch0
+12 REM CLEAN regression edition (the instrumented edition lives on as
+14 REM MTCHLD_DBG.BAS; functional line numbers are IDENTICAL, so error
+16 REM reports like "280:2" decode the same in both editions)
+18 REM all prints are AT-positioned: the child NEVER scrolls, so a
+19 REM Scroll? park can never hang it
+20 POKE 23296,1: LET c=USR 1334
+30 IF c=1 THEN GOSUB 100
+32 IF c=2 THEN GOSUB 200
+34 IF c=7 THEN GOSUB 300
+36 IF c=8 THEN GOSUB 400
+38 IF c=9 THEN GOSUB 500
+42 IF c=3 THEN GOSUB 700
+43 IF c=17 THEN GOSUB 1700
+44 IF c=6 THEN GOSUB 900
+45 IF c=16 THEN GOSUB 1400
+46 IF c=12 THEN GOSUB 1000
+47 IF c=13 THEN GOSUB 1100
+48 IF c=14 THEN GOSUB 1200
+49 IF c=15 THEN GOSUB 1300
+50 GOTO 20
+100 REM cmd 1: post 42
+110 POKE 23296,0: POKE 23297,42
+120 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+130 RETURN
+200 REM cmd 2: whoami, marker publishes, refused self-kill, kmark
+210 POKE 23296,1: LET me=USR 1294: LET m=0: LET n=0: LET z=0
+220 POKE 23296,0: LET m=m+1: POKE 23297,me+m
+230 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+244 POKE 23296,0: LET n=n+1: POKE 23297,n
+250 POKE 23298,1: POKE 23299,0: LET z=z+1: POKE 23297,z: LET x=USR 1324
+260 POKE 23296,me: LET k=USR 1284
+270 PRINT AT 20,0;"K";k;
+280 POKE 23296,0: POKE 23297,13
+290 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+295 RETURN
+300 REM cmd 7: own PEEK of the param cell, then whoami high byte
+310 POKE 23296,1: LET p=PEEK 23296
+320 LET me=USR 1294
+330 POKE 23296,0: POKE 23297,p
+340 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+350 POKE 23296,0: POKE 23297,INT (me/256)
+360 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+370 RETURN
+400 REM cmd 8: refused kill of target 9, marker 88
+410 POKE 23296,9: LET k=USR 1284
+420 PRINT AT 20,0;"K";k;
+430 POKE 23296,0: POKE 23297,88
+440 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+450 RETURN
+500 REM cmd 9: real kill of victim 4 (ids: a=1 keeper=2 child=3 victim=4)
+510 POKE 23296,4: LET k=USR 1284
+520 PRINT AT 20,0;"K";k;
+530 POKE 23296,0: POKE 23297,99
+540 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+550 RETURN
+700 REM cmd 3: read ch2 (the runner wakes us), then post 99
+710 POKE 23296,2: LET d=USR 1334
+720 POKE 23296,0: POKE 23297,99
+730 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+740 RETURN
+900 REM cmd 6: post own whoami lo byte
+910 POKE 23296,1: LET me=USR 1294
+920 POKE 23296,0: POKE 23297,me
+930 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+940 RETURN
+1000 REM cmd 12: one wake, SELF-kill, const print only
+1010 POKE 23296,1: LET me=USR 1294
+1020 POKE 23296,0: POKE 23297,121
+1030 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1040 POKE 23296,me: LET k=USR 1284
+1050 PRINT AT 20,0;"K";
+1060 POKE 23296,0: POKE 23297,122
+1070 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1080 RETURN
+1100 REM cmd 13: same recipe but print the k VALUE (the refused-kill return)
+1110 POKE 23296,1: LET me=USR 1294
+1120 POKE 23296,0: POKE 23297,131
+1130 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1140 POKE 23296,me: LET k=USR 1284
+1150 PRINT AT 20,0;"K";k;
+1160 POKE 23296,0: POKE 23297,132
+1170 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1180 RETURN
+1200 REM cmd 14: the storm -- 11 marker publishes (runner reads each),
+1201 REM then SELF-kill + const print
+1205 POKE 23296,1: LET me=USR 1294
+1210 FOR i=1 TO 11
+1220 POKE 23296,0: POKE 23297,160+i
+1230 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1240 NEXT i
+1250 POKE 23296,me: LET k=USR 1284
+1260 PRINT AT 20,0;"K";
+1270 POKE 23296,0: POKE 23297,172
+1280 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1290 RETURN
+1300 REM cmd 15: control -- refused OTHER-kill (target 9) + k print
+1310 POKE 23296,0: POKE 23297,151
+1320 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1330 POKE 23296,9: LET k=USR 1284
+1340 PRINT AT 20,0;"K";k;
+1350 POKE 23296,0: POKE 23297,152
+1360 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1370 RETURN
+1400 REM cmd 16: roadmap 3a -- post the ready marker, then the
+1401 REM FAILING keyword save: SAVE "1:" (the empty name after the
+1402 REM drive prefix): the stock one-to-ten gate raises report F
+1403 REM "Invalid file name" on THIS plate, parking us at the prompt
+1404 REM (31HU made the empty name a name-level error; 3a's demand --
+1405 REM never a silent pass -- still holds, pmark OKed F 2026-12-14).
+1406 REM The print below is UNREACHABLE while that works: if it shows,
+1407 REM the save passed silently (the old bug).
+1410 POKE 23296,0: POKE 23297,165: POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1420 SAVE "1:"
+1430 PRINT AT 21,0;"ERR DEMO CONTINUED - 3A BROKEN";
+1440 RETURN
+1700 REM cmd 17: 4l cross-half -- publish on ch 9 (the high half,
+1701 REM legal since the guard retired) to task 0 (mask bit 0);
+1702 REM blocks until the runner RECVs it
+1710 POKE 23296,9: POKE 23297,77
+1720 POKE 23298,1: POKE 23299,0: LET x=USR 1324
+1730 RETURN
