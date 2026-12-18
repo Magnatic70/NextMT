@@ -31,6 +31,7 @@ const statusEl = document.getElementById("status")!;
 const ledEl = document.getElementById("led") as HTMLElement;
 const resetBtn = document.getElementById("reset") as HTMLButtonElement;
 const driveBtn = document.getElementById("drive") as HTMLButtonElement;
+const breakBtn = document.getElementById("break") as HTMLButtonElement;
 const fileEl = document.getElementById("nexfile") as HTMLInputElement;
 const turboEl = document.getElementById("turbo") as HTMLInputElement;
 const verEl = document.getElementById("ver")!;
@@ -66,6 +67,7 @@ function startMachine(data: Uint8Array, name: string): boolean {
   }
   resetBtn.disabled = false;
   driveBtn.disabled = false;
+  breakBtn.disabled = false;
   shotBtn.disabled = false;
   verEl.textContent = "-- " + name;
   void restoreCards(); // E4: the persisted cards come back with the machine
@@ -259,18 +261,36 @@ shotBtn.addEventListener("click", () => {
 });
 
 // ---- sync5 (E3): the endpoint plays `.sync5 -listen` through the local --
-// ---- bridge (node bridge/bridge.mjs, itself dialed into sync5d) -----------
+// ---- bridge (auto-started by `npm run dev`, see vite.config.ts) ----------
 // Drive letters follow the sync5 drive mapping: c = card 0, d = card 1.
 // The volumes are re-opened per command, so (re)loading a card image while
-// connected just works.
+// connected just works.  The page picks the sync5d TARGET (the host field,
+// default the Next at 192.168.1.180, remembered in localStorage) and passes
+// it in the WS query string; the bridge dials it per connection.
+const sync5Host = document.getElementById("sync5host") as HTMLInputElement;
+const SYNC5_HOST_KEY = "nextmt.sync5host";
+{
+  const saved = localStorage.getItem(SYNC5_HOST_KEY);
+  if (saved) sync5Host.value = saved;
+}
+sync5Host.addEventListener("change", () => {
+  localStorage.setItem(SYNC5_HOST_KEY, sync5Host.value.trim());
+});
+
 let sync5Ws: WebSocket | null = null;
+let sync5Err = false; // the last session ended in a reported error
 
 function sync5Connect(): void {
   if (sync5Ws) {
     sync5Ws.close();
     return;
   }
-  const ws = new WebSocket("ws://localhost:8790/");
+  sync5Err = false;
+  const host = sync5Host.value.trim() || "127.0.0.1";
+  localStorage.setItem(SYNC5_HOST_KEY, host);
+  const ws = new WebSocket(
+    `ws://${location.hostname}:8790/?host=${encodeURIComponent(host)}&port=2048`,
+  );
   ws.binaryType = "arraybuffer";
   const endpoint = new Sync5Endpoint(
     { send: (b) => ws.send(b), close: () => ws.close() },
@@ -288,19 +308,30 @@ function sync5Connect(): void {
   );
   ws.onmessage = (ev) => endpoint.feed(new Uint8Array(ev.data));
   ws.onopen = () => {
-    sync5Stat.textContent = "bridge: connected";
+    sync5Stat.textContent = `bridge: up (dialing ${host}:2048...)`;
     sync5Btn.textContent = "sync5: disconnect";
     endpoint.start().catch((e) => {
-      sync5Stat.textContent = `bridge: ${e.message}`;
+      sync5Err = true;
+      sync5Stat.textContent =
+        e.message === "sync5: frame timeout"
+          ? `bridge: no answer from ${host}:2048 (is sync5d running on the Next?)`
+          : `bridge: ${e.message}`;
+      ws.close(); // the session is dead: drop the link, reset the button
     });
   };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
     sync5Ws = null;
     sync5Btn.textContent = "sync5: connect";
-    sync5Stat.textContent = "bridge: off";
+    // a bridge-supplied close reason ("no route to <host>:2048",
+    // "sync5d ... closed the link") explains the failure; otherwise
+    // the error path above already reported what went wrong
+    if (ev.reason) sync5Stat.textContent = `bridge: ${ev.reason}`;
+    else if (!sync5Err) sync5Stat.textContent = "bridge: off";
   };
   ws.onerror = () => {
-    sync5Stat.textContent = "bridge: unreachable (is bridge.mjs running?)";
+    sync5Err = true;
+    sync5Stat.textContent =
+      "bridge: unreachable (restart npm run dev -- it starts the bridge)";
   };
   sync5Ws = ws;
 }
@@ -314,6 +345,24 @@ const driveUp = () => { if (machine) machine.buttons &= ~2; };
 driveBtn.addEventListener("pointerdown", driveDown);
 driveBtn.addEventListener("pointerup", driveUp);
 driveBtn.addEventListener("pointerleave", driveUp);
+
+// BREAK button: the 48K Break = CAPS SHIFT + SPACE, held -- the statement
+// loop tests the pair while it runs (the raise site is the task's own
+// STMT-RET band, never the tick), so hold the button (or the physical
+// Shift+Space combo) as long as you would hold the real keys.
+const breakDown = () => {
+  if (!machine) return;
+  machine.keys.press("CS");
+  machine.keys.press("SPACE");
+};
+const breakUp = () => {
+  if (!machine) return;
+  machine.keys.release("CS");
+  machine.keys.release("SPACE");
+};
+breakBtn.addEventListener("pointerdown", breakDown);
+breakBtn.addEventListener("pointerup", breakUp);
+breakBtn.addEventListener("pointerleave", breakUp);
 
 // ---- browser keyboard -> matrix (the documented mapping table) -----------
 
@@ -333,7 +382,8 @@ export function mapKey(e: KeyboardEvent): string[] | null {
   if (e.key === "Escape") return null; // E-mode entry, handled separately
   if (e.key.length === 1) {
     const ch = e.key;
-    if (ch === " ") return ["SPACE"]; // length-1: never reaches the switch below
+    // Shift+Space = the 48K BREAK combo (CS+SPACE); bare Space = SPACE
+    if (ch === " ") return e.shiftKey ? ["CS", "SPACE"] : ["SPACE"];
     if (ch >= "a" && ch <= "z") {
       const up = ch.toUpperCase();
       return e.altKey ? ["SS", up] : (e.shiftKey || e.ctrlKey) ? ["CS", up] : [up];

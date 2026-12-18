@@ -4,18 +4,12 @@
 BASIC programs at the same time** — each one a complete, private 48K
 Spectrum you can switch between at the touch of a button.
 
-It has been tested on a Kickstarter 3 version of the ZX Spectrum Next, but
-should be able to run on a KS1 and KS2 too.
-
 It is the original 1982 Sinclair 48K BASIC ROM, **patched in place** — not a
 rewrite and not an emulator. The BASIC, the editor, the character set, the
 error reports and the whole look-and-feel are untouched Sinclair code. The
 patch adds a small preemptive kernel (a round-robin scheduler at 50 Hz)
 in memory the original ROM never used, and gives six tape-era commands a
 new job — because a Spectrum Next with an SD card no longer needs them.
-
-**I built it using Vibe CLI from Mistral. It did the heavy lifting
-assembly programming. All ideas and architecture of the kernel are mine.**
 
 ## What it can do
 
@@ -93,4 +87,5 @@ is the hardware test suite.
 ## Limitations
 
 No directories or long file names yet (8.3 in the card root, `.TAP`
-only); BREAK-key handling is on the roadmap.
+only); `MERGE` still reports `Nonsense in BASIC`; BREAK-key handling and
+a few editor rough edges are on the roadmap.

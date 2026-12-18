@@ -2016,7 +2016,11 @@ k_tick:                              ; entered from k_wpcl (31GB), DI in
 .fr_done:
         ; ROM KEYBOARD for the visible task (§7.1 step D2, R63): the
         ; visible task's live system variables are on the display page;
-        ; KEYBOARD and everything it calls is lower-half ROM (verified)
+        ; KEYBOARD and everything it calls is lower-half ROM (verified).
+        ; 31KN note: BREAK is NOT raised here -- the stock D Break test
+        ; lives in the task's own statement loop (the STMT-RET band:
+        ; raise site $1B7B, RST 08 / DEFB), so a blocked visible task
+        ; simply parks through this call no matter what keys are held
         nextreg $52, PAGE_DISPLAY
         ld iy,$5C3A
         call $02BF
@@ -3612,9 +3616,28 @@ k_ipc_wake:                          ; TRACE: no IPC, nothing to wake
         ret
         ELSE
 
-; k_cnt_ready: A = number of READY TCBs (clobbers A,B,DE,HL)
+; k_cnt_ready: A = number of READY TCBs (clobbers A,BC,DE,HL)
+; 31KN FIX: the counter was E, but the loop body's `ld de,TCB_STATE`
+; reloads E with $16 EVERY iteration (and k_tcbhl's `ld de,KTCB`
+; clobbers it between them) -- the routine returned $16 (22) instead
+; of the count, so EVERY "would leave zero READY tasks" guard built on
+; it (k_sys_read, k_sys_publish, k_sys_kill's last-READY check) read
+; 22 >= 2 and never refused.  The single-task RECV that parked on
+; this broken guard was the 31KN livelock: the park handover
+; (k_block_go -> k_tick -> k_pick) fell through k_pick's stay-on-cur
+; fallback and resumed the just-parked task at its STACK-BC landing
+; word with the parked frame's own BC (= the channel number) -- RECV
+; "returned" 1 every round, the program spun at full speed through
+; the kernel tick while its TCB said BLOCKED, and a BREAK on that
+; zombie (state BLOCKED, running anyway) survived only until another
+; task was born: k_pick then had a READY task to run, the fallback
+; never fired again, and the zombie was never resumed -- pmark's
+; "task 0 freezes after PRINT TASK_N".  C as the counter: C survives
+; both the `ld de` reload and k_tcbhl, and no caller holds C across
+; the call (k_sys_kill pushes BC; the read/publish guards reload
+; everything they need after it).
 k_cnt_ready:
-        ld e,0
+        ld c,0
         ld b,0
 .cr:    ld a,b
         call k_tcbhl
@@ -3623,12 +3646,166 @@ k_cnt_ready:
         ld a,(hl)
         cp STATE_READY
         jr nz,.crn
-        inc e
+        inc c
 .crn:   inc b
         ld a,b
         cp 16
         jr nz,.cr
+        ld a,c
+        ret
+
+; k_cnt_run: A = number of tasks that can run WITHOUT any external
+; event: READY tasks plus BLOCKED tasks whose wake condition is
+; already satisfied (a publish waiter whose channel word is clear, a
+; read waiter whose own bit is set -- k_ipc_wake wakes exactly those
+; at the next tick).  The 31KN park guards must use THIS count, not
+; k_cnt_ready: a healthy IPC park routinely leaves the caller the
+; only READY task because the tasks it cooperates with are BLOCKED
+; but wakeable (the mc-demo broadcast: the sim parks on SEND 1 while
+; NAV+NUM sit on the channel it just posted to; MCMAIN parks on
+; RECV 0 while the sim is a publish waiter whose word just cleared).
+; Refusing those parks starves every broadcast: the SEND returns
+; 65283, the data is lost, the audience never wakes.  k_cnt_ready
+; (pure READY count) stays for k_sys_kill's last-READY check.
+; Clobbers A,BC,DE,HL (C is the counter, 31KN heritage: C survives
+; k_tcbhl and the ld de reloads).
+k_cnt_run:
+        ld c,0
+        ld b,0
+.crl:   ld a,b
+        call k_tcbhl
+        ld (k_tmp),hl
+        ld de,TCB_STATE
+        add hl,de
+        ld a,(hl)
+        cp STATE_READY
+        jr z,.crw
+        cp STATE_BLOCKED
+        jr nz,.crn2              ; PAUSED/FREE: cannot run
+        ; BLOCKED: wake condition already met?  (the kind cell is read
+        ; FIRST -- `ld de,TCB_IPCK` destroys E, so a channel stashed in
+        ; E before it dies: 31KO, the first PCOUNT run.  Each branch
+        ; re-fetches its own channel after the de-loading is done.)
+        ld hl,(k_tmp)
+        ld de,TCB_IPCK
+        add hl,de
+        ld a,(hl)
+        cp 1
+        jr z,.crp                ; publish waiter
+        cp 2
+        jr nz,.crn2              ; stale kind cell: not wakeable
+        ; read waiter: E = channel, own bit set in the word?
+        ld hl,(k_tmp)
+        ld de,TCB_IPCC
+        add hl,de
+        ld e,(hl)
         ld a,e
+        add a,a                  ; A = 2*ch (word stride, 31KM 4l)
+        ld hl,ipc_mask
+        add a,l
+        ld l,a
+        jr nc,.crr0
+        inc h
+.crr0:  ld a,b
+        cp 8
+        jr c,.crr1
+        inc hl                   ; ids 8-15 live in the hi byte
+.crr1:  ld a,b
+        and 7
+        ld d,a
+        inc d
+        ld a,1
+.crrs:  dec d
+        jr z,.crrd
+        add a,a
+        jr .crrs
+.crrd:  and (hl)
+        jr nz,.crw              ; own bit set: wakeable
+        jr .crn2
+.crp:   ; publish waiter: E = channel, channel word == 0?
+        ld hl,(k_tmp)
+        ld de,TCB_IPCC
+        add hl,de
+        ld e,(hl)
+        ld a,e
+        add a,a
+        ld hl,ipc_mask
+        add a,l
+        ld l,a
+        jr nc,.crp0
+        inc h
+.crp0:  ld a,(hl)
+        inc hl
+        or (hl)
+        jr z,.crw               ; word clear: wakeable
+        jr .crn2
+.crw:   inc c
+.crn2:  inc b
+        ld a,b
+        cp 16
+        jr nz,.crl
+        ld a,c
+        ret
+
+; k_pub_aud: A = 1 if any task in the SEND mask (ipc_w+2/+3) is a
+; BLOCKED read waiter on the channel being published to (ipc_w).
+; 31KN: such a task is woken BY the very post below -- k_ipc_wake
+; sees its newly-set bit at the next tick -- so its presence alone
+; keeps the machine alive and the publish park is safe even when the
+; caller is the only READY task and nobody else is wakeable yet.
+; Clobbers A,BC,DE,HL.
+k_pub_aud:
+        ld c,0                   ; C = task id under test
+.palp:  ld a,c
+        and 7
+        ld e,a
+        inc e
+        ld a,1
+.palsh: dec e
+        jr z,.palshd
+        add a,a
+        jr .palsh
+.palshd: ld e,a                 ; E = bit within the byte
+        ld a,c
+        cp 8
+        ld a,(ipc_w+2)           ; mask lo
+        jr c,.pallo
+        ld a,(ipc_w+3)           ; mask hi
+.pallo: and e
+        jr z,.paln               ; not in the mask: next id
+        push bc
+        push de
+        ld a,c
+        call k_tcbhl
+        ld (k_tmp),hl
+        ld de,TCB_STATE
+        add hl,de
+        ld a,(hl)
+        cp STATE_BLOCKED
+        jr nz,.palx
+        ld hl,(k_tmp)
+        ld de,TCB_IPCC
+        add hl,de
+        ld a,(ipc_w)
+        cp (hl)
+        jr nz,.palx              ; parked on another channel
+        ld hl,(k_tmp)
+        ld de,TCB_IPCK
+        add hl,de
+        ld a,(hl)
+        cp 2
+        jr nz,.palx              ; not a read waiter
+        pop de
+        pop bc
+        ld a,1
+        ret                      ; audience found: the post feeds it
+.palx:  pop de
+        pop bc
+.paln:  inc c
+        ld a,c
+        cp 16
+        jr nz,.palp
+        xor a
         ret
 
 ; k_ipc_wake: called from k_tick before k_pick.  Walks the 16 TCBs; a
@@ -3875,16 +4052,24 @@ k_sys_publish:
         inc hl
         or (hl)
         jr nz,.pbusy
-        ; blocking publish (mask != 0): refuse BEFORE posting if it would
-        ; leave zero READY tasks (would lock the machine out)
+        ; blocking publish (mask != 0): park only if the machine stays
+        ; alive.  31KN: a masked same-channel read waiter is woken BY
+        ; this very post (k_ipc_wake, next tick) -- it is a lifeline
+        ; even when the caller is the only READY task (the mc-demo
+        ; broadcast: NAV+NUM parked on ch1, the sim alone READY).
+        ; Otherwise refuse only if nothing else can run (READY now or
+        ; wakeable at the next tick) -- that park would lock out.
         ld a,(ipc_w+2)
         ld e,a
         ld a,(ipc_w+3)
         or e
         jr z,.ppost             ; mask == 0: nothing to wait for
-        call k_cnt_ready
+        call k_pub_aud
+        or a
+        jr nz,.ppost            ; the post itself wakes a reader
+        call k_cnt_run
         cp 2
-        jr c,.pbusy             ; only the caller is READY: would lock out
+        jr c,.pbusy             ; nothing else can run: would lock out
         ; post data + mask into the canonical mailbox
 .ppost: ld a,(ipc_w)
         ld l,a
@@ -4006,8 +4191,11 @@ k_sys_read:
         ld a,(ipc_w+1)
         and d                   ; my bit set?
         jr nz,.rready           ; data available: read now, no block
-        ; would block: refuse if it would leave zero READY tasks
-        call k_cnt_ready
+        ; would block: refuse only if NOTHING else can ever run
+        ; (31KN: count the wakeable too -- k_ipc_wake wakes a publish
+        ; waiter whose word just cleared, e.g. MCMAIN parking on
+        ; RECV 0 while the sim sits wakeable on that same channel)
+        call k_cnt_run
         cp 2
         jr c,.rbusy
         ; arm the block record and suspend (as publish)

@@ -9,7 +9,7 @@ native dependencies.
 
 | file | what it is |
 |---|---|
-| `NextMT-v1.nex` | the official NextMT v1 ROM -- ready to boot |
+| `NEXTMT_v10F.nex` | the current NextMT v1 ROM build -- ready to boot |
 | `sdcard.img` | a 2 MiB FAT16 SD-card image with the test/demo programs: `E2LOAD`, `E2TWO`, `MTCHLD`, `MTIN`, `MTTEST` (the ROM test suite) and the mission-control IPC demo `MCMAIN`/`MCSIM`/`MCNAV`/`MCNUM` |
 | `src/` | the VM core (`src/vm/`) and both front-ends |
 | `bridge/` | optional sync5 companion (see below) |
@@ -29,7 +29,7 @@ npm run dev
 Open <http://localhost:8787> (the dev server listens on all interfaces,
 so it also works from another machine on your LAN).
 
-First run: pick `NextMT-v1.nex` as the ROM and `sdcard.img` as card 0.
+First run: pick `NEXTMT_v10F.nex` as the ROM and `sdcard.img` as card 0.
 The browser remembers both: reload the page and the whole session comes
 back, including files the ROM saved to the card.  The "save .img"
 button next to a card writes the (mutated) image back to a real file;
@@ -41,12 +41,13 @@ Keyboard (the full table is in `README.md`):
 - `Alt`+key = Symbol Shift (E-mode tokens and symbols)
 - `Esc` = E-mode entry (CS+SS together), then `Alt`+digit types the
   E-layer tokens (`Alt+4` = TASK_N, `Alt+9` = CAT, ...)
-- `F2` = DRIVE button (task switch), `Backspace` = DELETE,
-  arrow keys = the classic CS+5..8 cursors
+- `F2` = DRIVE button (task switch), `Shift`+`Space` or the BREAK button =
+  BREAK (hold it like the real CAPS SHIFT + SPACE pair), `Backspace` =
+  DELETE, arrow keys = the classic CS+5..8 cursors
 - the on-screen keyboard always works when a browser shortcut steals
   your combo
 
-Buttons: Reset, Screenshot (a PNG plus the raw 6912-byte `.SCR` the
+Buttons: Reset, DRIVE, BREAK, Screenshot (a PNG plus the raw 6912-byte `.SCR` the
 hardware tooling uses), zoom 2x/3x/4x (3x is the default).
 
 For a static build: `npm run build` (output in `dist/`), then serve it
@@ -55,7 +56,7 @@ with any static file server.
 ## Terminal UI
 
 ```sh
-npm run tui -- NextMT-v1.nex sdcard.img
+npm run tui -- NEXTMT_v10F.nex sdcard.img
 ```
 
 The screen renders as the 24x32 character grid; anything that is not a
@@ -72,9 +73,20 @@ is a short pulse):
 - `F3` or `Esc+Space` = screenshot: writes `nextmt-YYYYMMDD-HHMMSS.scr`
 - `Ctrl+C` = quit
 
+## sync5 (optional)
+
+The existing `sync5cli.py` / `sync5d.py` tooling can read and write the
+emulated cards: run `sync5d.py` on the ZX Next, start the emulator
+(`npm run dev` also starts the bridge automatically; for a standalone
+build run `node bridge/bridge.mjs`), type the Next's address into the
+`sync5d:` field next to the connect button (default `192.168.1.180`,
+remembered by the browser) and click "sync5: connect".  Drive mapping
+is the same as on hardware: card 0 = `c:`, card 1 = `d:`.
+
 ## The ROM
 
-`NextMT-v1.nex` is the current official build.  Building a new ROM from
+`NEXTMT_v10F.nex` is the current official build (V10F: the v1 ROM with
+the Z80/SD/load/save fixes).  Building a new ROM from
 source is done in the main NextMT project (it needs an original 48K
 ROM image, which is not distributable -- see that project's build
 instructions).

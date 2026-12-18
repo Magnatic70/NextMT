@@ -49,6 +49,7 @@
     <input type="file" id="nexfile" accept=".nex" />
     <button id="reset" disabled>Reset</button>
     <button id="drive" disabled>DRIVE (F2)</button>
+    <button id="break" disabled>BREAK</button>
     <button id="shot" disabled>Screenshot</button>
     <label><input type="checkbox" id="turbo" checked /> 28 MHz feel (unthrottled pacing)</label>
   </div>
@@ -67,6 +68,9 @@
       <button id="card1save" disabled>save .img</button>
       <span id="card1stat" style="color:#889"></span>
     </span>
+    <span style="color:#889">sync5d:</span>
+    <input id="sync5host" value="192.168.1.180" size="14" spellcheck="false"
+           title="the machine running sync5d.py (the ZX Next's address)">
     <button id="sync5">sync5: connect</button>
     <span id="sync5stat" style="color:#889">bridge: off</span>
   </div>
@@ -80,7 +84,8 @@
   <div id="vkb"></div>
   <div id="status"><span class="led" id="led"></span>no machine loaded</div>
   <p class="hint">Keys: bare = K/L mode, Ctrl = Caps Shift, Alt = Symbol Shift,
-  Shift+letter = upper case. DRIVE = F2. Esc = E-mode entry (CS+SS together);
+  Shift+letter = upper case. DRIVE = F2. BREAK = Shift+Space (or hold the
+  button). Esc = E-mode entry (CS+SS together);
   then Alt+digits type the E-layer tokens (Alt+4 = TASK_N etc.). The on-screen
   keyboard always works when a browser shortcut steals the combo. The last
   loaded ROM and both card images are remembered: reload the page and the

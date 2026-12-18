@@ -91,10 +91,13 @@ export function decodeGrid(m: Machine): (string | null)[][] {
   const grid: (string | null)[][] = [];
   const scr = m.pages[PAGE_DISPLAY]; // the fixed ULA display page
   if (!scr) return grid;
-  const font = m.pages[13];
+  // The font plate covers 0x20-0x7F at page offset $1D00 of the high page
+  // of the boot-time $0000-$3FFF bank pair: page 13 for the NextMT layout
+  // (bank 6), page 5 for the 48K ROM wrapper (bank 2).  machine.fontPage
+  // snapshots it at boot because the kernel remaps slot 1 at runtime.
+  const font = m.pages[m.fontPage];
   if (!font) return grid;
 
-  // glyph -> char code map (font plate covers 0x20-0x7F at page offset 0x1D00)
   const glyphToChar = new Map<number, number>();
   for (let c = 0x20; c <= 0x7f; c++) {
     let key = 0;

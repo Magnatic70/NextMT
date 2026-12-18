@@ -363,7 +363,7 @@ and watch both sides hand the value 100 back and forth.
 - You cannot send to yourself (you would wait forever).
 - Every task in the mask must exist.
 - One of the tasks must stay able to run: a send or receive that would
-  leave nobody running is refused.
+  leave nobody running (or able to wake up) is refused with error 65283.
 - When a task is ended, its unread mail is cleared, so a waiting sender
   is never stuck forever.
 

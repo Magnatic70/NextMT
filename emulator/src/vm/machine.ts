@@ -59,6 +59,8 @@ export class Machine implements Z80Bus {
   onFrameBoundary: (() => void) | null = null;
 
   nex: NexImage | null = null;
+  /** high page of the boot-time $0000-$3FFF bank: the ROM font plate */
+  fontPage = 13;
 
   constructor(strict = false) {
     this.strict = strict;
@@ -99,6 +101,11 @@ export class Machine implements Z80Bus {
     }
     this.mapSlot(6, nex.entryBank * 2);
     this.mapSlot(7, nex.entryBank * 2 + 1);
+    // The ROM font plate: the high page of the boot-time $0000-$3FFF bank
+    // pair (page 13 for NextMT, slot 1 = bank 6).  Snapshot it here: the
+    // kernel remaps slot 1 during task slices, but the font plate itself
+    // never moves.  screen.ts decodes the screen against this page.
+    this.fontPage = this.slotPage[1] < 0 ? 13 : this.slotPage[1];
     this.cpu.sp = nex.sp;
     this.cpu.pc = nex.pc;
     this.cpu.a = this.cpu.f = this.cpu.b = this.cpu.c = this.cpu.d = 0;

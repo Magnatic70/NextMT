@@ -31,7 +31,7 @@ python3 tools/mktap.py tests/src/NAME.BAS [more.bas ...] \
   are rejected — rewrite them as expressions (e.g. `a*360/256`, not
   `1.40625`).
 - ZX BASIC rules apply to the source: FOR control variables must be a
-  single letter, string arrays are `DIM a$(n)` for n elements, and
+  single letter, string arrays are `DIM a$(n)` for n+1 elements, and
   so on — the tokenizer does not validate syntax, the machine does.
 
 ## Verify with detap.py
@@ -43,3 +43,20 @@ python3 tools/detap.py tests/tap/NAME.TAP
 prints the header (name, datalen, param1/param2) and detokenizes the
 program — a quick round-trip check after building, and the way to
 confirm `--start` actually landed in param1.
+
+## Package the GitHub upload with mkgithubzip.sh
+
+```sh
+tools/mkgithubzip.sh
+```
+
+builds `nextmt-github-upload.zip` at the repo root from
+`github-contents/`, mirroring its structure.  First it refreshes the
+contents: `NEXTMT.nex` gets the newest ROM from `out/nextmt_m4.nex`,
+`emulator/sdcard.img` gets `emulator/testdata/card-combined.img`,
+`NextMT-manual.pdf` is regenerated (via `mkmanualpdf.py`) whenever
+`NextMT-manual.md` is newer, and
+every other file that exists both in `github-contents/` and at the same
+relative path in the repo is copied over (which files exist stays
+curated — nothing is added or removed).  Files with no repo
+counterpart (LICENSE, demo/) are kept as-is.
