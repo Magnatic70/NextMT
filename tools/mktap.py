@@ -82,7 +82,12 @@ TOKENS = {
     # "LLIST" stays accepted (same token byte; only the display text and
     # the statement moved).
     "TASK_L": 0xE1, "LLIST": 0xE1,
-    "MERGE": 0xD5, "BEEP": 0xD7, "CIRCLE": 0xD8,
+    # 10c: the $D5 expression function is K_INFO (sc_kinfo; MERGE
+    # retired).  The display entry now reads K_INFO; mktap sources use
+    # that spelling.  "MERGE" stays accepted (same token byte), but its
+    # statement meaning is gone: a MERGE line would now be a K_INFO
+    # expression in statement position (the stock class-0B quirk).
+    "K_INFO": 0xD5, "MERGE": 0xD5, "BEEP": 0xD7, "CIRCLE": 0xD8,
     "INK": 0xD9, "PAPER": 0xDA, "FLASH": 0xDB, "BRIGHT": 0xDC,
     "INVERSE": 0xDD, "OVER": 0xDE, "OUT": 0xDF, "LPRINT": 0xE0,
     "LLIST": 0xE1, "STOP": 0xE2, "READ": 0xE3, "DATA": 0xE4,
@@ -265,9 +270,60 @@ def make_tap(name, prog, start=None):
     hdr[15:17] = (len(prog) - 1).to_bytes(2, "little")
     return tap_block(bytes(hdr), 0x00) + tap_block(prog, 0xFF)
 
+# ---- 6a raw fixtures: non-program taps for the CAT size/type column ----
+# kinds map to the classic tape header types; CAT classifies by the
+# same bytes (see swt7_types in src/nextmt_m4.asm):
+#   numbers = type 1 (a numeric array),  strings = type 2 (a character
+#   array),  screen = type 3 at 16384 (SCREEN$),  code = type 3 at
+#   32768,  corrupt = a headerless garbage block (first block is not a
+#   19-byte $00-flag header -> CAT shows CORRUPT)
+RAW_KINDS = {
+    "numbers": (1, ord("A"), 0, 42),
+    "strings": (2, ord("B"), 0, 12),
+    "screen":  (3, 16384, 16384, 6912),
+    "code":    (3, 32768, 32768, 256),
+}
+
+def make_raw_tap(kind, name):
+    if kind == "corrupt":
+        # plausible-looking junk: no valid block structure at all
+        return bytes((i * 13 + 5) & 0xFF for i in range(64))
+    if kind == "ovf":
+        # 6a size-column overflow: a file larger than 65535 bytes (two
+        # 40000-byte code blocks after the header, 80028 bytes total) --
+        # CAT cannot fit it in the 5-digit size column and prints *****
+        ty, p1, p2, dlen = RAW_KINDS["code"]
+        dlen = 40000                 # two 40000-byte blocks = 80028 total
+        hdr = bytearray(17)
+        hdr[0] = ty
+        hdr[1:11] = name.upper()[:10].encode().ljust(10, b" ")
+        hdr[11:13] = dlen.to_bytes(2, "little")
+        hdr[13:15] = p1.to_bytes(2, "little")
+        hdr[15:17] = p2.to_bytes(2, "little")
+        data = bytes((i * 7 + 3) & 0xFF for i in range(dlen))
+        return (tap_block(bytes(hdr), 0x00) + tap_block(data, 0xFF)
+                + tap_block(data, 0xFF))
+    ty, p1, p2, dlen = RAW_KINDS[kind]
+    hdr = bytearray(17)
+    hdr[0] = ty
+    hdr[1:11] = name.upper()[:10].encode().ljust(10, b" ")
+    hdr[11:13] = dlen.to_bytes(2, "little")
+    hdr[13:15] = p1.to_bytes(2, "little")
+    hdr[15:17] = p2.to_bytes(2, "little")
+    data = bytes((i * 7 + 3) & 0xFF for i in range(dlen))
+    return tap_block(bytes(hdr), 0x00) + tap_block(data, 0xFF)
+
 def main():
     args = sys.argv[1:]
     outdir = "tests/tap"
+    # 6a: --raw KIND NAME -- builds a non-program fixture tap
+    # (numbers/strings/screen/code/corrupt) straight into outdir
+    if args and args[0] == "--raw":
+        kind, name = args[1], args[2]
+        out = os.path.join(outdir, name.upper() + ".TAP")
+        open(out, "wb").write(make_raw_tap(kind, name))
+        print("raw:   %s -> %s (%s)" % (kind, out, name))
+        return
     start = None
     if "--start" in args:
         k = args.index("--start")
@@ -282,12 +338,12 @@ def main():
         text = open(path).read()
         prog = tokenize_program(text)
         name = os.path.splitext(os.path.basename(path))[0]
-        if len(name) > 6:
-            sys.exit("ERROR: %s: the base name exceeds 6 characters. "
-                     "NextMT's name path (the typed LOAD / SPAWN walk and "
-                     "the ROM tape-name descriptor) caps a tap name at 10 "
-                     "characters including the dot -- the 6.3 convention "
-                     "(%s.TAP would silently truncate on SD lookup)."
+        if len(name) > 8:
+            sys.exit("ERROR: %s: the base name exceeds 8 characters. "
+                     "NextMT's name parser (k_name_arg / drv_tail, roadmap "
+                     "6aa) gates the 8.3 base at 8 characters and refuses "
+                     "anything longer -- %s.TAP would be an invalid file "
+                     "name on the machine (report F / code $FF07)."
                      % (path, name.upper()))
         tap = make_tap(name, prog, start)
         out = os.path.join(outdir, name.upper() + ".TAP")

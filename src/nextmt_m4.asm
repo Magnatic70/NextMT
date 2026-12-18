@@ -71,22 +71,35 @@
 ;                on hardware the same day.
 ;   $07D0-$07DB  erase_stub: the ERASE keyword handoff (drv_parse, then
 ;                the standard di/push-AF/NEXTREG/jump pattern, 31HT/HU)
-;   $0811-$0855  31HU: drv_parse ($0811, the SAVE-ETC name STK-FETCH +
-;                mandatory d: prefix eat, patched into $0632-$0633) and
+;   $0811-$0813  31HU/6aa: drv_parse -- now a 3-byte JP drv_tail (the
+;                body moved to the $396C filler: the band was full and
+;                the 6aa .TAP trim + base gate never fit; $0814-$082D
+;                revert to stock LD-CONTRL bytes, never executed).
 ;                cat_num ($082E, CAT's drive operand, patched into
-;                $060F-$0610) -- the retired 31EO latch band
+;                $060F-$0610) stays -- the retired 31EO latch band
 ;   $0856-$085D  31JR sv_chk: the SAVE/LOAD keyword return check (3a)
 ;   $085E-$08A3  31JS sc_task: the $D3 TASK_N value-returning function
 ;                (roadmap 4c), in the retired latch band + the dead
 ;                tape-load control code
-;   $386E-$38C2  31KH: the relocated S-LOOP-1 walk relay (cp $D3 ->
-;                sc_task, cp $D6 -> sc_recv, then the stock $2596 walk
+;   $386E-$38C7  31KH: the relocated S-LOOP-1 walk relay (cp $D3 ->
+;                sc_task, cp $D5 -> sc_kinfo, cp $D6 -> sc_recv, then
+;                the stock $2596 walk
 ;                replay; $2500's LD HL,$2596 -> JP sc_loop) plus sc_recv
 ;                (the $D6 RECV function, 4h) and send_stub (the SEND
 ;                statement front, 4g) -- all in the stock ROM's own dead
 ;                $FF filler $386E-$3CFF (1170 bytes, live code ends at
 ;                $386D; task context maps slot 1 = ROM high).  The old
 ;                $07A3-$07B5 relay home reverts to dead stock tape bytes
+;   $392E-$3955  10c: sc_kinfo, the $D5 K_INFO value-returning function
+;                (MERGE retired), in the dead filler after the 8c
+;                wrapper's ROM halves, below the $39E0 spray strip
+;   $3956-$396B  6a: cat_chunk, the shared chunk printer for the CAT
+;                file listing (23-byte slots: base/size/type) and the
+;                TASK_L lines (12-byte), same filler, below the strip
+;   $396C-$39DF  6aa: drv_tail, drv_parse's relocated body (the d:
+;                prefix eat + the .TAP suffix trim + the 1..8-char
+;                base gate; report F "Invalid file name" on a bad
+;                name), same filler, below the $39E0 spray strip
 ;   $0095-$0204  31KA: the token display table re-emitted (TASK_N at $D3
 ;                rides along; CLOSE # -> TASK_C at $D4, -1 byte; the walk
 ;                is count-driven, the dead byte at $0204 never read.
@@ -94,7 +107,10 @@
 ;                grows to $0204, MAIN-KEYS at $0205 stays clear.
 ;                31KH 4g/4h: MOVE -> SEND at $D1 (4 for 4, exact) and
 ;                VERIFY -> RECV at $D6 (6 -> 4; the -2 shrink pads
-;                $0203-$0204 dead, the walk ends at COPY $0202)
+;                $0203-$0204 dead, the walk ends at COPY $0202).
+;                10c: MERGE -> K_INFO at $D5 (5 -> 6; the +1 growth
+;                consumes one 31KH pad byte, the blob stays flush at
+;                $0205)
 ;   $006A-$0072  31KA: taskc_tail, the TASK_C bank-swap tail (the dead
 ;                stock NMI continuation; scanrefs zero references)
 ;   $08A4-$08B2  31KA: taskc_stub, the TASK_C keyword front (TWO-PARAM,
@@ -265,7 +281,8 @@ SC_LOOP_ROM     = $386E             ; 31KH: sc_loop, the S-LOOP-1 walk relay,
                                      ; (1170 pure-$FF bytes, byte-verified:
                                      ; live code ends at $386D with a RET).
                                      ; The 31JV home had 13 bytes; the 4h
-                                     ; $D6 divert needs 16, and the $2500
+                                     ; $D6 divert grew it to 16, the 10c
+                                     ; $D5 divert to 21, and the $2500
                                      ; JP reaches anywhere, so the whole
                                      ; relay moved.  Task context maps
                                      ; slot 1 = ROM high -- the same
@@ -274,9 +291,10 @@ SC_LOOP_ROM     = $386E             ; 31KH: sc_loop, the S-LOOP-1 walk relay,
                                      ; old gap $07A3-$07B5 reverts to dead
                                      ; stock tape bytes (k_mkroom's RET at
                                      ; $07A2 and k_wpcl at $07B6 untouched).
-SC_RECV_ROM     = $387E             ; 31KH 4h: sc_recv, the $D6 RECV
+SC_RECV_ROM     = $3883             ; 31KH 4h: sc_recv, the $D6 RECV
                                      ; value-returning function (roadmap
-                                     ; 4h), right behind the relay
+                                     ; 4h), right behind the relay (+5:
+                                     ; the 10c $D5 divert grew sc_loop)
         IFDEF NMT_IPCPROBE
         ; 31KJ: the IPC-probe beacons grow sc_recv past $38AC, so
         ; send_stub moves into the filler for the PROBE build only
@@ -292,6 +310,14 @@ EXPAND_WRAP_ROM = $3920             ; 8c: EXPAND-ONE scroll wrapper, ROM
 KERNEL_WRAP_OFF = $3925             ; 8c: the wrapper's kernel half, in
                                      ; the page-16 window (free: kernel
                                      ; data ends at offset $1756)
+SC_KINFO_ROM    = $392E             ; 10c: sc_kinfo, the $D5 K_INFO
+                                     ; value-returning function (MERGE
+                                     ; retired), in the dead filler after
+                                     ; the 8c wrapper's ROM halves and
+                                     ; below the $39E0 spray strip
+CAT_CHUNK_ROM   = $3956             ; 6a: cat_chunk, the shared CAT/TASK_L
+                                     ; chunk printer (B = stride), in the
+                                     ; same filler, still below the strip
 STUB_CAT        = $05C5             ; USR 1477 (fn 14, CAT_TAP)
 CAT_TRAMP_ROM   = $05CF             ; CAT keyword trampoline + print phase
 P_CAT_ROM       = $1B14             ; P-CAT entry (class $00 + DEFW, addr patched)
@@ -315,6 +341,12 @@ P_RECV_ROM      = $1AE1             ; 31KH 4h: P-VERIFY entry -- deliberately
                                    ; head region ($1AE2) and BEEP's entry
                                    ; ($1AE3-$1AE6) -- all three stay stock
                                    ; (see the P-RECV note at the entry).
+                                   ; 10c: the same precedent for $D5 --
+                                   ; K_INFO gains the expression path via
+                                   ; the relay (cp $D5 -> sc_kinfo), the
+                                   ; statement position keeps the stock
+                                   ; MERGE machinery (its REPORT-C), only
+                                   ; the token display text changed.
 P_CLOSE_ROM     = $1B02             ; 4d: P-CLOSE entry (stock $06+$00+DEFW;
                                    ; -> $08+$00+DEFW taskc_stub, 31KA)
 P_FORMAT_ROM    = $1B06             ; 4e: P-FORMAT entry (stock $0A+$00+DEFW
@@ -583,9 +615,16 @@ ermsg_r: DB "Save error"            ; 10 chars, $1525-$152E
 ; pad (the count-driven walk stops at COPY, $FE -- the same
 ; never-walked verdict as the stock final byte), so the re-emit pads
 ; with $FF,$FF to keep the flush at MAIN-KEYS.
+; 10c renames the $D5 entry MERGE (5 B) -> K_INFO (6 B: the terminator
+; bit rides the final 'O', $CF): the +1 growth consumes exactly one of
+; the two $FF pad bytes, so the blob ends flush at $0205 with a single
+; dead pad byte.  K_INFO is letter-initial (a
+; function spelling, no leading space); PO-EACH's letter-initial
+; command-token rule prints it with a leading space in listings, the
+; same cosmetics as TASK_N/TASK_C/TASK_L.
 ; PO-TOKENS' LD DE,$0095 and the KEY-SCAN tables at $0205
 ; stay absolutely addressed and untouched.  Typing still emits
-; $D3/$D4/$E1 from the stock E-mode digit keys; the text is pure
+; $D3/$D4/$E1/$D5 from the stock E-mode keys; the text is pure
 ; cosmetics for LIST.  PO-EACH prints letter-initial command tokens
 ; with a leading space, so LIST shows ` TASK_N"..."` / ` TASK_C 1,2` /
 ; ` TASK_L`.
@@ -603,7 +642,7 @@ token_tbl:
         db $54, $CF, $53, $54, $45, $D0, $44, $45, $46, $20, $46, $CE, $43, $41
         db $D4, $52, $45, $42, $4F, $4F, $D4, $53, $45, $4E, $C4, $45, $52, $41
         db $53, $C5, $54, $41, $53, $4B, $5F, $CE, $54, $41, $53, $4B, $5F, $C3
-        db $4D, $45, $52, $47, $C5, $52, $45, $43, $D6, $42, $45, $45
+        db $4B, $5F, $49, $4E, $46, $CF, $52, $45, $43, $D6, $42, $45, $45
         db $D0, $43, $49, $52, $43, $4C, $C5, $49, $4E, $CB, $50, $41, $50, $45
         db $D2, $46, $4C, $41, $53, $C8, $42, $52, $49, $47, $48, $D4, $49, $4E
         db $56, $45, $52, $53, $C5, $4F, $56, $45, $D2, $4F, $55, $D4, $4C, $50
@@ -618,8 +657,16 @@ token_tbl:
         db $4E, $44, $4F, $4D, $49, $5A, $C5, $49, $C6, $43, $4C, $D3, $44, $52
         db $41, $D7, $43, $4C, $45, $41, $D2, $52, $45, $54, $55, $52, $CE, $43
         db $4F, $50, $D9
-        db $FF, $FF                  ; 31KH: VERIFY(6B)->RECV(4B) shrink pad
-        ASSERT $ == $0205            ; 366 bytes + 2 pad: flush at MAIN-KEYS
+        db $FF                       ; 10c fix: MERGE(5B)->K_INFO(6B, the
+                                    ; terminator rides the final 'O' as
+                                    ; $CF -- the first cut typed a plain
+                                    ; $4F before it and LIST showed
+                                    ; "K_INFOO") leaves 1 pad byte;
+                                    ; PO-SEARCH counts entries, never
+                                    ; reads it -- blob still flush at
+                                    ; MAIN-KEYS
+        ASSERT $ == $0205            ; 10c: MERGE(5B)->K_INFO(6B) consumed
+                                    ; 1 of the 31KH shrink pad's 2 bytes
         ASSERT {b $0130} == $C5      ; ERASE's terminator ('E'+$80) before TASK_N
         ASSERT {b $0205} == $42      ; MAIN-KEYS' first stock byte untouched
 
@@ -972,8 +1019,14 @@ ld_tramp:
 ; $5BE1, and every loop iteration calls fn 15, which reads the cursor
 ; from $5BE1 itself (the dispatcher's 31DU trap-entry restore clobbers
 ; HL, so registers cannot carry a parameter in), fills the $5B00 buffer
-; with the next 16 entries (12-byte stride: 11 name bytes + CR; count at
-; $5BE0) and writes the cursor for the following chunk back to $5BE1.  The kernel
+; with the next 16 entries (count at
+; $5BE0) and writes the cursor for the following chunk back to $5BE1.  6a:
+; the CAT keyword's own chunks are now 8 entries of 23 bytes (the 8-char
+; base name, a 5-digit size and a 7-char type word filled in by the
+; swt7_types pass --
+; see swt7_main); TASK_L keeps its 12-byte id+status lines, and the two
+; strides are picked at print time by the $80 sentinel in the cursor's
+; hi byte ($5BE2).  The kernel
 ; return word lands here in .CONT (k_sysret restored $51=PAGE_ROM_HI,
 ; so the whole ROM is paged like in the 185 print phase) and the chunk
 ; is printed via RST 10 -- the same print loop that is proven on
@@ -1006,15 +1059,14 @@ cat_tramp:
 .cont:  ld a,($5BE0)               ; entries in this chunk (written on
         or a                       ; every fn-15 exit, error included)
         ret z                      ; end of listing -> STMT-RET
-        ld c,a                     ; C = entries (EXX-protected by RST 10)
-        ld ix,$5B00
-.eloop: ld b,12                    ; 11 name bytes + CR (no size bytes)
-.cloop: ld a,(ix+0)
-        inc ix
-        rst $10
-        djnz .cloop
-        dec c
-        jr nz,.eloop
+        ld a,($5BE2)               ; 6a: the cursor's hi byte carries the
+        cp $80                     ; TASK_L $80 sentinel -- the two
+        jr z,.t12                  ; listings print with their own stride
+        ld b,23                    ; 6a file slots: base+size+type+CR
+        call CAT_CHUNK_ROM
+        jr .loop
+.t12:   ld b,12                    ; TASK_L: id+space+status+CR lines
+        call CAT_CHUNK_ROM
         jr .loop
         ASSERT $ <= $0604            ; still inside the dead tape block
 
@@ -1109,8 +1161,10 @@ k_mkroom:
 ; which pins it to $2589-$25A8 = S-ATTR-S, live).  So instead of moving
 ; the table, the walk itself is intercepted: $2500's LD HL,$2596 is
 ; patched into JP sc_loop, and the relay replays the exact stock
-; sequence from the $38xx home with TWO additions up front: A = $D3
-; (the TASK_N token, stock OPEN #) diverts to sc_task, and A = $D6
+; sequence from the $38xx home with THREE additions up front: A = $D3
+; (the TASK_N token, stock OPEN #) diverts to sc_task, A = $D5
+; (the K_INFO token, stock MERGE) diverts to sc_kinfo (10c), and
+; A = $D6
 ; (the RECV token, stock VERIFY) diverts to sc_recv below.  The
 ; $D3 display text changes to TASK_N (the token table patch), typing
 ; still comes from the stock E-mode digit key, and the statement-
@@ -1129,6 +1183,8 @@ sc_loop:
         cp $D3                      ; the TASK_N token?
         jp z,sc_task                ; -> the 4c function (sc_task at $085E
                                     ; stays in its vetted band)
+        cp $D5                      ; 10c: the K_INFO token (stock MERGE)?
+        jp z,sc_kinfo               ; -> the function below (sc_kinfo)
         cp $D6                      ; 31KH: the RECV token (stock VERIFY)?
         jp z,sc_recv                ; -> the 4h function below
         ld hl,$2596                 ; the stock $2500 LD HL,$2596's effect
@@ -1136,8 +1192,8 @@ sc_loop:
                                     ; $16DC INDEXER / LD A,C / JP NC,$2684 /
                                     ; LD B,0 / LD C,(HL) / ADD HL,BC /
                                     ; JP (HL)) -- the relay only adds the
-                                    ; two diverts, the walk itself stays
-                                    ; stock-executed (16 bytes total)
+                                    ; three diverts, the walk itself stays
+                                    ; stock-executed (21 bytes total)
         ASSERT $ == SC_RECV_ROM     ; sc_recv follows flush
 
 ; ---------------------------------------------------------------------------
@@ -1341,6 +1397,175 @@ expand_wrap_r:                      ; kernel half restored slot 1 = 13,
         ASSERT $ <= $392E           ; ROM halves end at $392D, inside
                                     ; the $386E-$3CFF filler, clear of
                                     ; the $39E0 spray strip
+
+; ---------------------------------------------------------------------------
+; 10c roadmap: sc_kinfo -- the $D5 K_INFO value-returning function
+; (MERGE retired).  `LET e=K_INFO <x>` is exactly the manual
+; `POKE 23296,x: LET e=USR 1294` idiom as one expression function:
+; the operand is a full numeric expression (one recursive SCANNING
+; call), popped with the stock STK-TO-A (POKE's byte contract:
+; REPORT-B outside 0-65535, low byte above 255) into the $5B00
+; selector cell (23296) -- the same cell the info syscall reads at
+; entry -- then the fn 5 kernel path (USR 1294's) via the proven
+; slot-0 taskc_tail park (the 31KL lesson: sc_kinfo lives at $39xx =
+; SLOT 1, so the bank-swap tail must run from slot 0).  The 31KI
+; lesson applies too: the token is consumed with RST $20 NEXT-CHAR
+; FIRST, hoisted above the SYNTAX-Z branch in BOTH passes -- without
+; it the nested SCANNING re-serves $D5 to the relay and sc_kinfo
+; recurses to death.  Check pass: validate the operand only, then
+; SET 6,FLAGS = numeric result + the S-CONT-2 continuation (the
+; S-FN pattern, no '?' marker on a good line).  Run pass return:
+; BC = the info value or $FF00|code (the same silent-value failure
+; contract as every USR syscall: bad selectors like x=0 return
+; 65282, no report), STACK-BC pushes it and S-NUMERIC finishes.
+; Statement-position $D5 (stock MERGE) is untouched: the stock
+; LOAD/MERGE machinery still raises REPORT-C there (the 4c/4h
+; precedent quirk), and the token-table patch below changes only
+; the display text.
+; ---------------------------------------------------------------------------
+        ORG SC_KINFO_ROM
+sc_kinfo:
+        rst $20                     ; NEXT-CHAR: consume the $D5 token
+        call SYNTAX_Z_ROM           ; Z = syntax-check pass
+        jr z,.chk
+        call SCANNING_ROM           ; the selector expression -> calc stack
+        call STK_TO_A_ROM           ; A = x (POKE's byte contract)
+        ld (PB_TARGET),a            ; $5B00 = 23296: the info selector
+                                    ; cell -- exactly the manual POKE
+        ld a,FN_TASK_INFO           ; fn 5, the USR 1294 kernel path
+        ld hl,ki_cont               ; the kernel return word
+        push hl                     ; under taskc_tail's AF hoard
+        jp TASKC_TAIL_ROM           ; the slot-0 park: di/push af/
+                                    ; NEXTREG $51,kernel/jp k_dispatcher
+.chk:   call SCANNING_ROM           ; check pass: validate only
+        set 6,(iy+$01)              ; numeric result, AFTER the operand scan
+        jp S_CONT_2_ROM             ; the S-FN check-path exit
+ki_cont:
+        call STACK_BC_ROM           ; BC (value / $FF00|code) -> calc stack
+        jp S_NUMERIC_ROM            ; SET 6,FLAGS + the scan continuation
+        ASSERT $ <= $39E0           ; inside the filler, below the strip
+
+; ---------------------------------------------------------------------------
+; 6a cat_chunk: the shared chunk printer for the two cat_tramp
+; listings (roadmap 6a).  B = bytes per entry -- 23 for the CAT file
+; slots (8 base + ' ' + 5 size + ' ' + 7 type + CR), 12 for the TASK_L
+; "id STATUS" lines -- and the entry count sits in the plate cell
+; $5BE0 as before.  The push/pop pair around the byte loop carries
+; the stride AND the entry counter across RST 10 (the old inline loop
+; relied on C alone being EXX-protected by the print; the stack makes
+; both immune, which is what lets one routine serve both strides).
+; Lives in the same slot-1 dead filler as sc_kinfo, below the $39E0
+; spray strip; cat_tramp reaches it with the whole ROM paged (the
+; print phase's k_sysret already restored $51 = PAGE_ROM_HI).
+; ---------------------------------------------------------------------------
+        ORG CAT_CHUNK_ROM
+cat_chunk:
+        ld a,($5BE0)               ; entries in this chunk
+        ld c,a
+        ld ix,$5B00                ; the caller's CAT buffer
+.e:     push bc
+.c:     ld a,(ix+0)
+        inc ix
+        rst $10                    ; PRINT-A: streams the slot bytes
+        djnz .c
+        pop bc
+        dec c
+        jr nz,.e
+        ret
+        ASSERT $ <= $39E0          ; below the spray strip
+
+; ---------------------------------------------------------------------------
+; 6aa drv_tail: drv_parse's relocated body (the $0811 band trampolines
+; here; see the drv_parse header for the full contract).  Same filler
+; as sc_kinfo/cat_chunk, below the $39E0 spray strip.  Runs in the ROM
+; page (slot 0) with the caller's plate live in slot 2 and STMT-RET on
+; the stack, called from the stock $0632 CALL site and from erase_stub
+; -- STK_FETCH_ROM ($2BF1) is a same-page call, and the report raise
+; (RST $08) is position-independent.  THE TRIM'S CASE-FOLD TRICK:
+; `or $20` maps exactly {c, c|$20} onto a lowercase letter, so only
+; 'T'/'t', 'A'/'a', 'P'/'p' can match -- no other byte folds there.
+; ---------------------------------------------------------------------------
+        ORG $396C
+drv_tail:
+        call STK_FETCH_ROM         ; BC = len, DE = body
+        ld a,b
+        or c
+        ret z                      ; empty string: no prefix, report O
+        ld a,(de)
+        sub '0'
+        cp 2
+        jr nc,.nd                  ; not a 0/1 digit
+        ld (PB_DRIVE),a            ; the caller's plate cell
+        inc de
+        ld a,(de)
+        cp ':'
+        jr nz,.nd                  ; missing ':'
+        inc de
+        dec bc                     ; eat exactly the two prefix chars
+        dec bc
+        ld a,b
+        or c
+        ret z                      ; `d:` alone: the stock SA-NULL null
+                                    ; flow (the $FF indicator refuses at
+                                    ; the kernel side, the saver's R)
+        ld a,b                     ; (or c above loaded B|C into A -- the
+        or a                       ; >= 256 test needs B alone)
+        jr nz,.f                   ; >= 256 chars: refuse
+        ld a,c
+        cp 5
+        jr c,.v                    ; < 5: no ".TAP" suffix possible
+        ld h,0                     ; -- trim a trailing ".TAP" --
+        ld a,c
+        sub 4
+        ld l,a                     ; HL = len-4 (H = 0)
+        add hl,de                  ; HL = &suffix[0]; DE survives
+        ld a,(hl)
+        cp '.'
+        jr nz,.v                   ; no suffix: validate the full name
+        inc hl
+        ld a,(hl)
+        or $20                     ; {c, c|$20} -> lowercase: the exact
+        cp 't'                     ; 2-to-1 fold, only 'T'/'t' matches
+        jr nz,.v
+        inc hl
+        ld a,(hl)
+        or $20
+        cp 'a'
+        jr nz,.v
+        inc hl
+        ld a,(hl)
+        or $20
+        cp 'p'
+        jr nz,.v
+        ld a,c
+        sub 4
+        ld c,a                     ; C = the trimmed length
+.v:     ld b,c                     ; B = the raw length (after any trim);
+        ld l,e                     ; one pass counts AND validates the
+        ld h,d                     ; effective name: C counts up from 0,
+        ld c,0                     ; a space ends it, a '.' or a byte
+.s1:    ld a,(hl)                  ; >= $7F refuses, B guards the end
+        cp ' '
+        jr z,.ok
+        cp '.'
+        jr z,.f                    ; dotted: a non-TAP ext can never match
+        cp $7F
+        jr nc,.f                   ; garbled / the $FF null indicator
+        inc c
+        inc hl
+        djnz .s1
+.ok:    ld a,c
+        or a
+        jr z,.f                    ; empty (e.g. " "): refuse
+        cp 9
+        jr nc,.f                   ; base > 8: report F, never truncate
+        ret                        ; BC/DE ready for the stock copy
+.f:     rst $08
+        db $0E                     ; F: Invalid file name (stock Fa)
+.nd:    rst $08
+        db $17                     ; O: Drive# needed
+        ASSERT $ <= $39E0          ; below the spray strip
+
 
 ; ---------------------------------------------------------------------------
 ; 8c THE PATCHED CALL SITE: EXPAND-ONE's engine call.  Stock bytes at
@@ -1586,42 +1811,48 @@ taskc_stub:
         ASSERT $ <= $08B4         ; ME-CONTRL's band stays clear
 
 ; ---------------------------------------------------------------------------
-; 31HU drv_parse: the mandatory drive prefix for every SAVE-ETC name.
-; Patched into the CALL $2BF1 target bytes at $0632-$0633 (the STK-FETCH
-; call at $0631 inside SAVE-ETC's runtime name build), so the names of
-; SAVE / LOAD / MERGE / VERIFY all pass through here -- and erase_stub
-; ($07D0) calls it directly for the same contract.  Identical to
-; STK-FETCH (BC = len, DE = body) except the first two characters must
-; be `d:` with d = 0/1: they are EATEN (BC -= 2, DE += 2) and the drive
-; lands in the caller's plate cell PB_DRIVE ($5B06).  The eat happens
-; BEFORE the $0648 10-char truncating copy, so the bare name keeps the
-; full 10-char stock budget (`LOAD "0:HELLO.TAP"` truncates nothing).
-; Anything else -- empty name, non-digit, digit > 1, missing ':' --
-; raises report O "Drive# needed" (RST $08 / DB $17, the k_errw-staged
-; form; the stack still holds STMT-RET, the proven raise contract).
+; 31HU drv_parse (6aa: body = drv_tail below): the mandatory drive prefix
+; AND the TAP-suffix trim + base gate for every SAVE-ETC name.  Patched
+; into the CALL $2BF1 target bytes at $0632-$0633 (the STK-FETCH call at
+; $0631 inside SAVE-ETC's runtime name build), so the names of SAVE / LOAD
+; / ERASE all pass through here -- and erase_stub ($07D0) calls it
+; directly for the same contract.  Identical to STK-FETCH (BC = len, DE =
+; body) except: the first two characters must be `d:` with d = 0/1: they
+; are EATEN (BC -= 2, DE += 2) and the drive lands in the caller's plate
+; cell PB_DRIVE ($5B06); a trailing `.TAP` (any case) is EATEN too
+; (BC -= 4) BEFORE the $0648 10-char truncating copy, so an explicit
+; `SAVE "1:EIGHTCHR.TAP"` (12 chars) survives whole -- the stock budget
+; stays 10 and the stock >10 Fa raise stays as a dead fallback for a
+; genuinely over-long bare name.  THE 6aa BASE GATE: after the trim the
+; effective name (up to the first space) must be 1..8 printable dotless
+; characters (no byte >= $7F, no '.'): a longer base, a dotted name (a
+; non-TAP extension can never match -- every NextMT file is a .TAP) or a
+; garbled one raises report F "Invalid file name" (RST $08 / DB $0E,
+; the stock Fa code, the same k_errw-staged form as report O; the stack
+; still holds STMT-RET, the proven raise contract) -- NEVER a silent
+; truncation (pmark's rule: the stock one-to-ten gate silently trimmed
+; `EIGHTCHR.TAP` to `EIGHTCHR.T`, so LOAD/ERASE hunted a file that
+; cannot exist while SAVE "worked" by forced-extension accident).
+; The prefix refusals -- empty string, non-digit, digit > 1, missing
+; ':' -- keep report O "Drive# needed".  An EMPTY name after the
+; prefix (`SAVE "1:"`) returns BC = 0 untouched: the stock SA-NULL
+; flow stages the $FF null indicator that the kernel-side parser
+; refuses as badname -- the saver's R "Save error" parks exactly as
+; before.  The kernel-side twin of this validation is k_name_arg (the
+; f$/inline paths return ERR_BADNAME there instead of raising; the USR
+; contract forbids stopping the program).
 ; ---------------------------------------------------------------------------
         ORG DRV_PARSE_ROM
 drv_parse:
-        call STK_FETCH_ROM        ; BC = len, DE = body
-        ld a,b
-        or c
-        jr z,.nd                 ; empty name: no prefix to eat
-        ld a,(de)
-        sub '0'
-        cp 2
-        jr nc,.nd                ; not 0/1
-        ld (PB_DRIVE),a          ; the caller's plate cell
-        inc de
-        ld a,(de)
-        cp ':'
-        jr nz,.nd
-        inc de
-        dec bc                   ; eat exactly the two prefix chars
-        dec bc
-        ret
-.nd:    rst $08
-        db $17                   ; O: Drive# needed
-        ASSERT $ == $082E
+        jp drv_tail                ; 6aa: the body moved wholesale to the
+                                 ; $396C dead filler -- the band was exactly
+                                 ; full (sv_chk abuts at $0856) and the
+                                 ; .TAP trim + the base gate never fit.
+                                 ; The vacated $0814-$082D bytes revert to
+                                 ; the stock LD-CONTRL tape bytes, never
+                                 ; executed (the $075A SA-ALL trap diverts
+                                 ; every tape command to ld_tramp).
+        ASSERT $ <= $082E
 
 ; ---------------------------------------------------------------------------
 ; 31HU cat_num: CAT's drive operand.  CAT is now a class-0B command
@@ -4332,10 +4563,12 @@ k_sys_save:
         ENDIF
         jr .go
 .inline:
-        ld de,PB_NAME               ; k_name83: DE = src, HL = len (the
+        ld de,PB_NAME               ; k_name_arg: DE = src, HL = len (the
         ld hl,10                   ; trampoline leaves a 10-char name
-        call k_name83               ; at PB_NAME; byte 10 is a 0 sentinel)
-        jp c,k_sys_badname
+        call k_name_arg            ; at PB_NAME; byte 10 is a 0 sentinel
+        jp c,k_sys_badname         ; we never read; 6aa: the trim + the
+                                    ; 8-char gate + the forced TAP
+                                    ; extension all live there now)
         ld a,(PB_DRIVE)             ; 31HU: the keyword path's d: prefix
         ld (k_fdrive),a             ; (drv_parse put it in the plate)
 .go:    IFDEF NMT_TRACE
@@ -4362,36 +4595,25 @@ k_sys_save:
 ; `ERASE "<name>"`: the stock P-ERASE entry evaluates the string via
 ; CLASS-0A and erase_stub STK-FETCHes it, so BC = length and DE = the
 ; body in the caller's line arrive here live (the dispatcher's 31DU
-; trap-restore kills only HL).  The name is built into k_name exactly
-; like the LOAD path: a blank extension defaults to .TAP, so a bare
-; `ERASE "NAME"` erases NAME.TAP and an explicit `ERASE "NAME.TAP"`
-; round-trips with SAVE.  swt5_main then erases the single match on
-; the drive named by the name's `d:` prefix (31HU: erase_stub's
-; drv_parse put it in PB_DRIVE; k_sys_erase selects the card, the
-; module runner no longer forces one).  BC = 0 on success; a silent
-; $FF00|code failure like LOAD (code also lands in k_lasterr, x=7:
-; 5 = IO, 6 = no such file, 7 = bad name).
+; trap-restore kills only HL).  6aa: the name goes through the unified
+; TAP-only parser k_name_arg -- a trailing .TAP trimmed, the base gated
+; at 8, the extension forced TAP -- so a bare `ERASE "NAME"` erases
+; NAME.TAP and an explicit `ERASE "NAME.TAP"` round-trips with SAVE
+; (the old 12-char cap + the copied 31HP blank-ext default block are
+; retired; ERASE only ever erases .TAP files).  swt5_main then erases
+; the single match on the drive named by the name's `d:` prefix (31HU:
+; erase_stub's drv_parse put it in PB_DRIVE; k_sys_erase selects the
+; card, the module runner no longer forces one).  BC = 0 on success; a
+; silent $FF00|code failure like LOAD (code also lands in k_lasterr,
+; x=7: 5 = IO, 6 = no such file, 7 = bad name).
 k_sys_erase:
         ld a,b
         or c
         jp z,k_sys_badname          ; ERASE "": nothing to match
-        ld a,c
-        cp 13
-        jp nc,k_sys_badname        ; > 12 chars: no valid 8.3 name + ".TAP"
         ld l,c
         ld h,b                     ; HL = len, DE = body (live)
-        call k_name83              ; -> k_name (11 bytes, space padded)
+        call k_name_arg            ; 6aa: the unified TAP-only parser
         jp c,k_sys_badname
-        ld hl,k_name+8             ; 31HP pattern: a blank extension
-        ld a,(hl)                  ; defaults to .TAP -- the SAVE side
-        cp ' '                      ; always writes .TAP, so a bare name
-        jr nz,.tapok               ; must round-trip
-        ld (hl),'T'
-        inc hl
-        ld (hl),'A'
-        inc hl
-        ld (hl),'P'
-.tapok:
         IFDEF NMT_TRACE
         ld a,ERR_NOSYS
         jp k_sys_fail
@@ -4580,10 +4802,12 @@ k_sys_load:
         ENDIF
         jr .go
 .inline:
-        ld de,PB_NAME               ; k_name83: DE = src, HL = len.  The
+        ld de,PB_NAME               ; k_name_arg: DE = src, HL = len.  The
         ld hl,10                    ; trampoline leaves a 10-char inline
-        call k_name83               ; name at PB_NAME ($5B20); byte 10 is
-        jp c,k_sys_badname          ; a 0 sentinel we never read
+        call k_name_arg             ; name at PB_NAME ($5B20); byte 10 is
+        jp c,k_sys_badname          ; a 0 sentinel we never read (6aa: the
+                                    ; trim + the 8-char gate + the forced
+                                    ; TAP extension all live there now)
         ld a,(PB_DRIVE)             ; 31HU: the keyword path's d: prefix
         ld (k_fdrive),a             ; (drv_parse put it in the plate)
 .go:
@@ -6037,9 +6261,10 @@ k_sys_spawn:
         ; Validation mirrors k_find_fstr's prefix gate exactly: a found
         ; name whose first two characters are not `d:` (d = 0/1) is
         ; ERR_NODRIVE (drv_parse's report-O class -- MTTEST's
-        ; TASK_N"9:" refusal), the drive lands in k_fdrive, and the
-        ; name is capped at 10 characters like the stock $0648
-        ; truncating copy before k_name83 builds the 8.3 form.
+        ; TASK_N"9:" refusal), the drive lands in k_fdrive, and 6aa's
+        ; k_name_arg (the unified TAP-only parser) builds the 8.3 form
+        ; from whatever remains -- trailing .TAP trimmed, base gated
+        ; at 8, extension forced TAP.
         ld a,(PB_SPSRC)
         or a
         jr z,.fstr                   ; 0: today's f$ path (USR 1344)
@@ -6062,16 +6287,9 @@ k_sys_spawn:
         inc de
         dec hl                       ; eat exactly the two prefix chars
         dec hl
-        ld a,h                       ; cap at 10 (the stock truncating
-        or a                          ; copy budget): a longer name than
-        jr nz,.cap                   ; 10 chars truncates like SAVE does
-        ld a,l
-        cp 11
-        jr c,.nmok
-.cap:   ld hl,10
-.nmok:  call k_name83                ; DE = src, HL = len -> k_name
-        jp c,k_sys_badname           ; e.g. > 12 chars past the prefix
-        jr .fok
+        call k_name_arg             ; 6aa: the unified TAP-only parser
+        jp c,k_sys_badname          ; (the old 10-char stock-copy cap
+        jr .fok                    ; retired: "8.TAP" survives whole)
 .fstr:  call k_find_fstr
         jr nc,.fok                  ; 31HU: same vet as load/save -- the
         cp ERR_NODRIVE              ; spawn's f$ also carries the d:
@@ -6116,7 +6334,8 @@ k_sys_spawn:
 ; ---- k_spawn_check: called from k_tick after k_ipc_wake --------------------
 ; Variant A (2026-11-21 bench, tools/zrcp_48k_enterbench.py on stock 48K
 ; ZEsarUX): when a SPAWN_RUN newborn first parks at its prompt (saved PC
-; in the key-wait band $1500-$1BFF), the kernel seeds a direct command
+; in the key-wait band $1500-$1BFF plus the KEY-INPUT
+; poll page $10xx, 10N), the kernel seeds a direct command
 ; `LOAD "NAME.TAP"` into the newborn's plate exactly as the ROM leaves
 ; it after ENTER, then rewrites only the saved PC to $1300 -- the ROM's
 ; own "call $1B8A" site that executes a completed input line (return
@@ -6169,6 +6388,22 @@ k_spawn_check:
         ld h,(hl)
         ld l,a                      ; HL = saved PC
         ld a,h
+        ; 10N: the key-wait park is not a single PC point -- the parked
+        ; child loops the statement area ($15xx-$1Bxx) AND the stock
+        ; KEY-INPUT keyboard poll ($10A8-$10FF, e.g. $10A8/$10AC/$10AF/
+        ; $10B4 seen in emulator traces).  With only the statement band
+        ; accepted, the persistence counter resets whenever the tick's
+        ; preemption sample lands in KEY-INPUT, so the arm depended on
+        ; the sample beat slowly drifting into phase -- a few cycles of
+        ; loop timing anywhere in the ROM re-phases it and moves (or
+        ; stalls) the arm by tens of frames (10c regression: golden
+        ; spawn+load failed purely from this).  Accepting the whole
+        ; $10xx keyboard/editor page makes the arm deterministic: the
+        ; boot's banner print never touches $10xx (PO-MSG $0C0A,
+        ; dispatcher $15E6), so the 8-tick persistence still cannot
+        ; trip during boot passages.  Net +4 bytes in this bank
+        cp $10
+        jr z,.go
         cp $15
         jr c,.rb
         cp $1C
@@ -6415,9 +6650,12 @@ k_find_fstr:
         inc de
         dec hl                      ; eat exactly the two prefix chars
         dec hl
-        call k_name83
-        ret nc
-        ld a,ERR_BADNAME            ; e.g. > 12 chars past the prefix
+        call k_name_arg             ; 6aa: the unified TAP-only parser
+        ret nc                      ; (a trailing .TAP trimmed, the base
+                                    ; gated at 8, the extension forced
+                                    ; TAP; the old 12-char raw cap could
+                                    ; not carry "8.TAP" through f$)
+        ld a,ERR_BADNAME
         scf
         ret
 .bad:   ld a,ERR_BADNAME
@@ -6510,6 +6748,102 @@ k_name83:
         xor a
         ret
 .bad:   scf
+        ret
+
+; ---- k_name_arg: the 6aa unified TAP-only name parser ------------------------
+; DE = src, HL = len -> k_name (11-byte 8.3, extension forced TAP).
+; The KERNEL-SIDE TWIN of drv_tail's validation (the ROM-side keyword
+; path raises report F there; these paths must return a code instead
+; -- the USR contract forbids stopping the program): a trailing `.TAP`
+; (any case) is trimmed first -- every legal file on a NextMT card is
+; a .TAP, and the f$ path's old 12-char raw cap could not carry
+; "8.TAP" either -- then the effective name (up to the first space)
+; must be 1..8 printable dotless characters, no byte >= $7F (the stock
+; SA-NULL $FF null indicator refuses here as badname: the keyword
+; SAVE's "R Save error" parks exactly as before).  A longer base, a
+; dotted name (a non-TAP extension can never match) or a garbled one
+; is ERR_BADNAME -- NEVER a silent truncation, the old hole where a
+; bare 9-10 char base via USR 1344 truncated to 8 and saved under the
+; wrong name.  CF=1 + A = ERR_BADNAME on refusal, CF=0 on success.
+; Callers: k_find_fstr (the f$ paths of SAVE/LOAD/SPAWN), the inline
+; PB_NAME paths of k_sys_save/k_sys_load (the keyword trampolines),
+; k_sys_erase and the spawn inline path -- every name consumer, so
+; k_name83 now has exactly ONE caller and its silent 8/3 drop is
+; unreachable through the gate.
+k_name_arg:
+        ld a,h
+        or a
+        jr nz,.bad                 ; len >= 256: refuse
+        ld c,l                     ; C = len (survives the suffix math)
+        ld a,l
+        cp 5
+        jr c,.v                    ; < 5: no ".TAP" suffix possible
+        ld a,l
+        sub 4
+        ld l,a                     ; HL = len-4 (H = 0)
+        add hl,de                  ; HL = &suffix[0]; DE survives
+        ld a,(hl)
+        cp '.'
+        jr nz,.v                   ; no suffix: validate the full name
+        inc hl
+        ld a,(hl)
+        or $20                     ; {c, c|$20} -> lowercase: the exact
+        cp 't'                     ; 2-to-1 fold, only 'T'/'t' matches
+        jr nz,.v
+        inc hl
+        ld a,(hl)
+        or $20
+        cp 'a'
+        jr nz,.v
+        inc hl
+        ld a,(hl)
+        or $20
+        cp 'p'
+        jr nz,.v
+        ld a,c
+        sub 4
+        ld c,a                     ; C = the trimmed length
+.v:     ld b,c                     ; B = the raw length (after any trim)
+        ld l,e
+        ld h,d                     ; HL = the body
+.s1:    ld a,(hl)
+        cp ' '
+        jr z,.s2                   ; a space ends the effective name
+        inc hl
+        djnz .s1
+        jr .v2                     ; no space: eff = the raw length
+.s2:    ld a,c
+        sub b
+        ld c,a                     ; eff = raw - remaining
+.v2:    ld a,c
+        or a
+        jr z,.bad                  ; empty (e.g. " "): badname
+        cp 9
+        jr nc,.bad                 ; base > 8: badname, never truncate
+        ld b,c
+        ld l,e
+        ld h,d
+.s3:    ld a,(hl)
+        cp '.'
+        jr z,.bad                  ; dotted: a non-TAP ext can never match
+        cp $7F
+        jr nc,.bad                 ; garbled / the $FF null indicator
+        inc hl
+        djnz .s3
+        ld l,c
+        ld h,0                     ; HL = the effective length
+        call k_name83              ; DE = src -> k_name
+        ret c                      ; (unreachable empty-base: gated above)
+        ld hl,k_name+8             ; force the extension: every NextMT
+        ld (hl),'T'                ; file is a .TAP (retires the three
+        inc hl                     ; copied blank-ext default blocks)
+        ld (hl),'A'
+        inc hl
+        ld (hl),'P'
+        xor a                      ; CF = 0: success
+        ret
+.bad:   ld a,ERR_BADNAME
+        scf
         ret
 
 ; ---- target memory access ---------------------------------------------------
@@ -9485,16 +9819,27 @@ swt6_main:                       ; fn 14 (CAT_TAP / USR 1477): the fill walk
         scf                         ; $FF05 via k_modrun's .wtfail
         ret
 
-; ---- CAT_LIST (fn 15, CAT keyword): full listing in 16-entry chunks -----
+; ---- CAT_LIST (fn 15, CAT keyword): full listing in 8-entry chunks -----
 ; The cat_tramp loop calls this once per chunk.  In: the survivor index to
 ; start at (0 = the top of the root) arrives in the caller's plate cell
 ; $5BE1 -- NOT in HL: the dispatcher's 31DU trap-entry restore clobbers
 ; HL on the way in, which fn 15 silently re-read as skip=5 on every
-; chunk until 31HO (the same 16 entries listed forever).  Out: up to 16
-; entries in the caller's $5B00 buffer (12-byte stride: 11 name bytes +
-; CR; no size bytes), count at $5BE0 written on EVERY exit (error
-; included), and $5BE1 = the cursor for the next chunk (start + entries)
-; on every exit too, so the trampoline never tracks state itself.
+; chunk until 31HO (the same 16 entries listed forever).  Out: up to 8
+; entries in the caller's $5B00 buffer (6a/6b: 23-byte slots -- the
+; 8-char base (the .TAP extension never prints: every listed file is
+; one), ' ', a 5-digit right-justified size (leading zeros blended to
+; spaces; a size above 65535 prints as *****), ' ', a 7-char
+; space-padded type word, CR), count at $5BE0 written on EVERY
+; exit (error included), and $5BE1 = the cursor for the next chunk
+; (start + entries) on every exit too, so the trampoline never tracks
+; state itself.  The type word is left as placeholder spaces by
+; .append and filled by the swt7_types pass at the chunk wrap-up
+; (.done), which reads each survivor's first sector and parses its
+; .TAP header: PROGRAM (type 0) / NUMBERS (type 1) / STRINGS (type 2) /
+; SCREEN (type 3, start 16384) / CODE (type 3 otherwise) / CORRUPT
+; (type > 3, or a first block that is not a 19-byte $00-flag header --
+; including unreadable and empty files).  An .io-truncated chunk keeps
+; the placeholder spaces: the listing is about to stop anyway.
 ; k_catskip drains the survivors below the cursor; the walk early-exits
 ; when the window is full or the $00 end-of-directory marker appears (Z
 ; flag from k_cat_sec).  Survivors = regular files only; deleted, LFN
@@ -9534,7 +9879,7 @@ swt7_main:                       ; fn 15 (the CAT keyword): the chunk walk
         jp c,.io
         jp z,.done                  ; end-of-directory marker
         ld a,(k_catn)
-        cp 16
+        cp 8
         jp z,.fin                   ; window full: wrap the chunk up
         ld hl,(k_csec)
         inc hl
@@ -9573,7 +9918,7 @@ swt7_main:                       ; fn 15 (the CAT keyword): the chunk walk
         jr c,.io
         jp z,.done                  ; end-of-directory marker
         ld a,(k_catn)
-        cp 16
+        cp 8
         jp z,.fin                   ; window full: wrap the chunk up
         ld hl,(k_csec)
         inc hl
@@ -9588,7 +9933,13 @@ swt7_main:                       ; fn 15 (the CAT keyword): the chunk walk
         ld a,b
         or c
         jr nz,.rs
-.done:  ld a,(k_catn)
+.done:  call swt7_types              ; 6a: fill the chunk's type words. A
+                                    ; chunk goes back to cat_tramp (a
+                                    ; no-op at count 0; the pass may
+                                    ; clobber k_csec/k_cclu freely --
+                                    ; every fn-15 call re-walks from the
+                                    ; top under the survivor cursor)
+        ld a,(k_catn)
         ld ($5BE0),a                ; entries in this chunk
         ld e,a
         ld d,0
@@ -9617,6 +9968,10 @@ swt7_main:                       ; fn 15 (the CAT keyword): the chunk walk
 ; other exit so a zero attribute byte can never fake it).  31HW: in
 ; LISTING mode (k_catmode=1, the CAT keyword) only .TAP-extension entries
 ; are survivors; fill mode (fn 14, CAT_TAP) keeps every regular file.
+; 6a: the .append stride is mode-dependent -- fn 14 keeps its exact
+; 14-byte 185 entries, the listing writes 23-byte size+type slots and
+; side-tables each survivor's first cluster in swt7_tab for the
+; swt7_types pass at the chunk wrap-up.
 k_cat_sec:
         call sd_read_ksec
         ret c
@@ -9624,37 +9979,45 @@ k_cat_sec:
         ld b,16
 .e:     ld a,(ix+0)
         or a
-        jr z,.eod                   ; end of directory
+        jp z,.eod                   ; end of directory
         cp $E5
-        jr z,.next                  ; deleted
+        jp z,.next                  ; deleted
         ld a,(ix+11)
         cp $0F
-        jr z,.next                  ; LFN entry
+        jp z,.next                  ; LFN entry
         bit 3,a
-        jr nz,.next                 ; volume label
+        jp nz,.next                 ; volume label
         ld a,(k_catmode)
         or a
         jr z,.append                ; fn 14 (CAT_TAP): keep every regular file
         ld a,(ix+8)                 ; 31HW (roadmap 1c): the CAT keyword lists
         cp 'T'                      ; .TAP files only -- a non-TAP entry is
-        jr nz,.next                 ; not a survivor (it never counts
+        jp nz,.next                 ; not a survivor (it never counts
         ld a,(ix+9)                 ; against the cursor, exactly like the
         cp 'A'                      ; deleted/LFN/label skips above)
-        jr nz,.next
+        jp nz,.next
         ld a,(ix+10)
         cp 'P'
-        jr nz,.next
+        jp nz,.next
         ld hl,(k_catskip)           ; listing: drain the cursor first -- a
         ld a,h                      ; survivor below the chunk's start
         or l                        ; index is only skipped, never appended,
         jr z,.append                ; so chunk boundaries stay consistent
         dec hl
         ld (k_catskip),hl
-        jr .next
+        jp .next
+; fn 14 (fill) mode keeps the exact 185 body: 11 name bytes + CR +
+; the 2 raw size bytes, stride 14, window 16.  The 6a listing mode
+; writes a 23-byte slot and side-tables the entry's first cluster for
+; the swt7_types pass (see the swt7_main header for the slot layout
+; and the classification).
 .append:
+        ld a,(k_catmode)
+        or a
+        jr nz,.lst                  ; 6a: the listing slot
         ld a,(k_catn)
         cp 16
-        jr nc,.done                 ; buffer full
+        jp nc,.done                 ; buffer full
         push bc
         push ix
         ld hl,(k_catp)
@@ -9670,11 +10033,6 @@ k_cat_sec:
         ld a,$0D                    ; CR after the name: the print phase
         ld (de),a                   ; streams the buffer as one byte block
         inc de
-        ld a,(k_catmode)
-        or a
-        jr z,.sz
-        ld de,12                    ; listing stride: name + CR, no sizes
-        jr .adv
 .sz:    ld a,(ix+28)                ; size low (fn 14 mode)
         ld (de),a
         inc de
@@ -9682,6 +10040,107 @@ k_cat_sec:
         ld (de),a
         inc de
         ld de,14
+        jp .adv
+.lst:   ld a,(k_catn)
+        cp 8
+        jp nc,.done                 ; window full
+        push bc
+        push ix
+        ld hl,(k_catp)
+        ex de,hl                    ; DE = dest
+        pop hl                      ; HL = dir entry
+        ld bc,8
+        ldir                        ; the base only: DE = slot+8, HL dead
+                                    ; (the .TAP extension never prints:
+                                    ; every listed file is a .TAP anyway,
+                                    ; pmark 2026-12-18 -- and an 8-char base
+                                    ; no longer runs into the size column)
+        ld a,' '
+        ld (de),a
+        inc de                      ; DE = slot+9, the size field
+        ld a,(ix+30)                ; a size above 65535 cannot fit the
+        or (ix+31)                  ; 5-digit column: ***** instead of a
+        jp nz,.ovf                  ; low-word lie
+        ld l,(ix+28)
+        ld h,(ix+29)
+        push de                     ; remember the size field start
+        ld bc,10000
+        call cat_dig
+        add a,'0'
+        ld (de),a
+        inc de
+        ld bc,1000
+        call cat_dig
+        add a,'0'
+        ld (de),a
+        inc de
+        ld bc,100
+        call cat_dig
+        add a,'0'
+        ld (de),a
+        inc de
+        ld bc,10
+        call cat_dig
+        add a,'0'
+        ld (de),a
+        inc de
+        ld a,l
+        add a,'0'
+        ld (de),a                   ; the units digit at slot+13
+        inc de                      ; DE = slot+14, the separator position
+        pop hl                      ; HL = slot+9: blend the leading
+        ld b,4                      ; zeros to spaces -- the last digit
+.bl:    ld a,(hl)                   ; always prints, so 0 shows as "    0"
+        cp '0'
+        jr nz,.bld
+        ld (hl),' '
+        inc hl
+        djnz .bl
+.bld:   ld a,' '
+        ld (de),a
+        inc de                      ; DE = slot+15, the type field
+        ld b,7
+.pf:    ld (de),a
+        inc de
+        djnz .pf                    ; placeholder spaces at +15..+21
+        ld a,$0D
+        ld (de),a                   ; CR at +22
+        ld a,(k_catn)               ; side-table the first cluster (4 B)
+        ld l,a                      ; for the swt7_types pass
+        ld h,0
+        add hl,hl
+        add hl,hl                   ; HL = 4*count = &swt7_tab[count]
+        ld de,swt7_tab
+        add hl,de
+        ld a,(ix+26)
+        ld (hl),a
+        inc hl
+        ld a,(ix+27)
+        ld (hl),a
+        inc hl
+        ld a,(k_fattype)
+        cp 32
+        jr nz,.c16
+        ld a,(ix+20)
+        jr .ch2
+.c16:   xor a
+.ch2:   ld (hl),a
+        inc hl
+        ld a,(k_fattype)
+        cp 32
+        jr nz,.c16b
+        ld a,(ix+21)
+        jr .ch2b
+.c16b:  xor a
+.ch2b:  ld (hl),a
+        ld de,23
+        jr .adv
+.ovf:   ld a,'*'                    ; the overflow path: DE = slot+9
+        ld b,5
+.ovl:   ld (de),a
+        inc de
+        djnz .ovl                   ; DE = slot+14, join at the separator
+        jr .bld
 .adv:   ld hl,(k_catp)
         add hl,de
         ld (k_catp),hl
@@ -9690,12 +10149,138 @@ k_cat_sec:
         pop bc
 .next:  ld de,32
         add ix,de
-        djnz .e
+        dec b
+        jp nz,.e
 .done:  ld a,1                      ; Z = 0: window full or sector done
         or a
         ret
 .eod:   xor a                       ; Z = 1: end-of-directory marker
         ret
+
+; ---------------------------------------------------------------------------
+; 6a (roadmap 6a): the CAT type pass + its helpers and data.
+; swt7_types fills each buffered entry's type word (slot+15..+21) by
+; reading the survivor's first sector and parsing its .TAP header.
+; Called ONLY from swt7_main's .done wrap-up, where the dir walk's
+; k_csec/k_cclu are dead (every fn-15 call re-walks from the top under
+; the survivor cursor), so the per-file cluster/sector state may be
+; clobbered freely -- no save/restore needed.  Reads go through the
+; same proven primitives the LOAD engine uses (k_csec_calc from the
+; side-tabled first cluster, sd_read_ksec into k_secbuf), one 512-byte
+; sector per listed file.  Classification (see the swt7_main header):
+; header = [19][0][flag $00][type][name 10][len 2][par1 2][par2 2]
+; [parity]; type 0 PROGRAM, 1 NUMBERS, 2 STRINGS, 3 CODE -- SCREEN
+; when par1 (the CODE start address) is 16384 -- and CORRUPT for a
+; type above 3, an empty file (cluster 0), an unreadable first
+; sector, or a first block that is not a header.  The type pass never
+; fails the listing: a bad file just reads CORRUPT.
+; ---------------------------------------------------------------------------
+swt7_types:
+        ld a,(k_catn)
+        or a
+        ret z
+        ld (swt7_left),a
+        ld ix,swt7_tab               ; the side table, filled by .append
+        ld de,PB_TARGET+15          ; entry 0's type field in the plate
+.tl:    ld a,(ix+0)                 ; an empty file has cluster 0: no
+        or (ix+1)                   ; read, straight to CORRUPT
+        or (ix+2)
+        or (ix+3)
+        jr z,.corr
+        ld a,(ix+0)                 ; the file's first cluster -> k_cclu
+        ld (k_cclu),a
+        ld a,(ix+1)
+        ld (k_cclu+1),a
+        ld a,(ix+2)
+        ld (k_cclu+2),a
+        ld a,(ix+3)
+        ld (k_cclu+3),a
+        push de                     ; 6a fix: k_csec_calc/sd_read_ksec own
+                                    ; DE (the LOAD engine never needs it live)
+                                    ; -- without this the .wr ldir sprayed
+                                    ; the type words over the ROM page at
+                                    ; $0807+26*i (the FAT16 CAT freeze)
+        call k_csec_calc
+        call sd_read_ksec
+        pop de
+        jr c,.corr
+        ld hl,k_secbuf
+        ld a,(hl)                   ; the first block must be a header:
+        cp 19                       ; length 19 = flag+17+parity
+        jr nz,.corr
+        inc hl
+        ld a,(hl)
+        or a                        ; length hi 0
+        jr nz,.corr
+        inc hl
+        ld a,(hl)
+        or a                        ; the $00 header flag (a $FF data
+        jr nz,.corr                 ; flag = a headerless tap)
+        inc hl
+        ld a,(hl)                   ; the type byte
+        cp 3
+        jr z,.code
+        or a
+        jr z,.tprog
+        cp 1
+        jr z,.tnum
+        cp 2
+        jr z,.tstr
+        jr .corr                    ; a type above 3: unknown -> CORRUPT
+.code:  ld hl,k_secbuf+16            ; par1: the CODE start address
+        ld a,(hl)
+        or a
+        jr nz,.tcod
+        inc hl
+        ld a,(hl)
+        cp $40
+        jr z,.tscr
+.tcod:  ld hl,tw_code
+        jr .wr
+.tscr:  ld hl,tw_scr
+        jr .wr
+.tprog: ld hl,tw_prog
+        jr .wr
+.tnum:  ld hl,tw_num
+        jr .wr
+.tstr:  ld hl,tw_str
+        jr .wr
+.corr:  ld hl,tw_corr
+.wr:    ld bc,7
+        ldir                        ; DE = the next type field - 16
+        ld hl,16
+        add hl,de
+        ex de,hl                    ; DE = the next entry's type field
+        inc ix
+        inc ix
+        inc ix
+        inc ix
+        ld hl,swt7_left
+        dec (hl)
+        jp nz,.tl
+        ret
+
+; cat_dig: one decimal digit of HL -- BC = the power of ten to extract.
+; A = HL div BC, HL = HL mod BC.  Repeated 16-bit subtraction (max 9
+; passes per digit), used by .append's size column.
+cat_dig:
+        xor a
+.s:     or a
+        sbc hl,bc
+        jr c,.d
+        inc a
+        jr .s
+.d:     add hl,bc                   ; restore the over-subtract
+        ret
+
+swt7_tab: BLOCK 32, 0               ; the chunk's first clusters (8 x 4 B)
+swt7_left: db 0                     ; entries left in the type pass
+tw_prog: db "PROGRAM"               ; header type 0
+tw_num:  db "NUMBERS"               ; header type 1: a numeric array
+tw_str:  db "STRINGS"               ; header type 2: a character array
+tw_scr:  db "SCREEN "               ; code with start 16384
+tw_code: db "CODE   "               ; code at any other address
+tw_corr: db "CORRUPT"               ; unknown type / unparseable header
 
 
 ; ---------------------------------------------------------------------------

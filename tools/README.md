@@ -12,19 +12,37 @@ python3 tools/mktap.py tests/src/NAME.BAS [more.bas ...] \
 ```
 
 - Output goes to `-o` (default `tests/tap`), file name from the source,
-  uppercased, max 6 characters.
+  uppercased, max 8 characters (the 6aa 8.3 base gate).
 - `--start N` sets the auto-start line (the TAP header's param1), so
   the program runs by itself on `LOAD` — required for programs spawned
   with `TASK_N "1:NAME.TAP"`. Without it the file loads without
   running.
+
+## Raw (non-program) fixtures — `--raw`
+
+```sh
+python3 tools/mktap.py --raw KIND NAME
+```
+
+builds a single `.TAP` that is *not* a BASIC program, straight into
+`tests/tap/NAME.TAP` — used for testing the CAT size/type columns:
+
+- `numbers` — tape header type 1, a numeric array → CAT shows `NUMBERS`
+- `strings` — type 2, a character array → `STRINGS`
+- `screen`   — type 3, start address 16384 → `SCREEN`
+- `code`     — type 3, start 32768 → `CODE`
+- `corrupt`  — headerless garbage; the first block is not a valid
+  header, so CAT shows `CORRUPT`
+- `ovf`      — a code file above 65535 bytes (two 40000-byte blocks),
+  so CAT's five-digit size column prints `*****`
 
 ## Source conventions
 
 - Keywords are tokenized with the classic 48K table plus the NextMT
   display swaps: `SEND` (ex-`MOVE`), `RECV` (ex-`VERIFY`), `TASK_N`
   (ex-`OPEN#`), `TASK_C` (ex-`CLOSE#`), `TASK_L` (ex-`LLIST`),
-  `REBOOT` (ex-`FORMAT`). The old spellings still encode the same
-  bytes.
+  `REBOOT` (ex-`FORMAT`), `K_INFO` (ex-`MERGE`). The old spellings
+  still encode the same bytes.
 - **Plain integer literals only** (0-65535): every integer is stored
   with the ROM's invisible 6-byte binary form (`$0E ...`), which the
   runtime scanner requires. Decimals, exponents and negative numbers

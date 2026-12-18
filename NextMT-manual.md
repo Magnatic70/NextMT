@@ -61,8 +61,8 @@ full translation table from the old words to the new commands.
 - Do all of it from ordinary BASIC, with ordinary-looking commands.
 
 **What it does not (yet) do:** directories and long file names (files
-live in the root of the card, in 8.3 format), and a few tape-era
-commands (MERGE) still report `Nonsense in BASIC`.
+live in the root of the card, in 8.3 format); the old tape-era MERGE
+word has been given a new job as the `K_INFO` function (chapter 9).
 
 ---
 
@@ -98,7 +98,7 @@ the task itself has printed there.
 ## 3. The keyboard — old commands, new jobs
 
 The keyboard is the keyboard you know. But a Spectrum with an SD card
-no longer needs every word the 1982 ROM shipped with, so six commands
+no longer needs every word the 1982 ROM shipped with, so seven commands
 were given new jobs. The words sit on the same keys and are typed
 exactly the way they always were — they just mean something else now:
 
@@ -110,6 +110,7 @@ exactly the way they always were — they just mean something else now:
 | `VERIFY` | `RECV` | Receives a byte from a channel (used in expressions) |
 | `FORMAT` | `REBOOT` | Restarts the whole machine |
 | `LLIST` | `TASK_L` | Lists all tasks with their status |
+| `MERGE` | `K_INFO` | Reads kernel information in expressions: `LET e = K_INFO x` (the INFO call of chapter 9) |
 
 Each has its own section in the chapters that follow. If an old
 program of yours uses one of the original words, it will behave
@@ -400,6 +401,25 @@ The number is not optional: `CAT` on its own is refused — write
 line. Files that are not `.TAP` (system files, `.NEX` programs) stay
 out of the way — you see what you can load.
 
+Every line shows the file's name, its size in bytes and what kind of
+file it is, read straight from the file's tape header:
+
+```basic
+E2LOAD     43 PROGRAM
+SHOT16   6937 SCREEN
+```
+
+The `.TAP` extension is not shown — every file the listing can show is
+one anyway.
+
+The type word tells you what the file is: `PROGRAM` (a BASIC program),
+`NUMBERS` (a numeric array), `STRINGS` (a character array), `SCREEN`
+(a screen dump) or `CODE` (saved machine code). A file whose first
+block is damaged — or that is not a tape file at all in spite of its
+name — shows as `CORRUPT`; the listing never fails on it. A file
+larger than 65535 bytes cannot fit the five-digit size column and
+shows `*****` there instead.
+
 ### LOAD — read a file into this task
 
 ```basic
@@ -418,9 +438,11 @@ LOAD "0:LETTERS" DATA a$()         REM a string array into variable a$
 - `CODE` and `DATA` forms behave as the Sinclair manual describes them;
   a bare `CODE` without numbers takes the start and length recorded in
   the file.
-- The name is at most 10 characters including the dot (a tape-era
-  field the ROM keeps): `0:MYPROGRM` is fine, longer base names need
-  the USR form described in chapter 9.
+- The base name is at most 8 characters; a `.TAP` extension may be
+  written out (`LOAD "0:MYPROG.TAP"`) or left off — both load the same
+  file, capital or small letters make no difference. A name that breaks
+  the rule stops the line with report `F Invalid file name` — the ROM
+  never silently shortens a name to make it fit.
 - Limits: a file's code must land below $E000 (about 33K); and a
   program that *itself* loads further tape blocks with its own
   machine-code loader will not manage — that old trick is not (yet)
@@ -440,7 +462,10 @@ SAVE "1:LETTERS" DATA a$()         REM a string array
 ```
 
 - The extension is always `.TAP`: `SAVE "1:MYPROG"` writes
-  `MYPROG.TAP`. The base name is at most 8 characters.
+  `MYPROG.TAP`. The base name is at most 8 characters; writing the
+  `.TAP` yourself (`SAVE "1:MYPROG.TAP"`) is allowed and saves the
+  same file. A base that is too long stops the line with report
+  `F Invalid file name` — it is never silently shortened.
 - Saving over an existing file simply replaces it.
 - `LINE` gives the program an **auto-start**: after a `LOAD`, and in any
   task spawned with `TASK_N "1:MYPROG"`, the program runs from that
@@ -448,10 +473,12 @@ SAVE "1:LETTERS" DATA a$()         REM a string array
   `LINE` simply loads and waits.
 - The file is a plain, standard TAP file: real Spectrums and emulators
   can load it too.
-- **A failed SAVE is a real BASIC error**: the program stops with
-  report `R Save error`. Nothing is more annoying than *thinking* you
-  saved. (The old 48K would silently pretend success.) The technical
-  corner tells you how to get the detailed code afterwards.
+- **A failed SAVE is a real BASIC error**: the program stops with a
+  report — `F Invalid file name` for a name that breaks the rules,
+  `R Save error` for a write that failed on the card. Nothing is more
+  annoying than *thinking* you saved. (The old 48K would silently
+  pretend success.) The technical corner tells you how to get the
+  detailed code afterwards.
 
 ### ERASE — remove a file
 
@@ -460,9 +487,10 @@ ERASE "1:OLDFILE"
 ```
 
 deletes the file from the card its prefix names (same naming rules,
-bare name means `.TAP`). Be as careful as you always are with deletes.
-A failed ERASE (no such file, no card) does not stop the program; the
-reason can be read as in chapter 9.
+bare name means `.TAP`; ERASE only ever erases `.TAP` files). Be as
+careful as you always are with deletes. A failed ERASE (bad name, no
+such file, no card) does not stop the program; the reason can be read
+as in chapter 9.
 
 ### Loading into *another* task
 
@@ -501,9 +529,11 @@ the whole machine, REBOOT.
 
 Everything not in this manual is the original 1982 ROM: the editor,
 the whole of BASIC, INK/PAPER/BORDER, DRAW, the reports, BEEP, the
-works. MERGE still reports `Nonsense in BASIC`. One caution for the
-multitasked life: the BREAK key can disturb more than the task you are
-looking at — an area the roadmap still has open.
+works. The old MERGE word has become `K_INFO`, the kernel-info function
+of chapter 9 — it belongs in expressions (`LET e = K_INFO 1`), not on a
+line of its own. One caution for the multitasked life: the BREAK key
+can disturb more than the task you are looking at — an area the
+roadmap still has open.
 
 ---
 
@@ -539,11 +569,11 @@ the number simply arrives in your variable — test it:
 
 Where the command is a silent statement (`TASK_C`, `SEND`, `ERASE`,
 `LOAD`), the code is kept for you in the kernel's **last error**. Ask
-for it with the INFO call — `POKE 23296,7` then `PRINT USR 1294`:
+for it with `K_INFO 7`:
 
 ```basic
 10 SEND 1,42,64
-20 POKE 23296,7: LET e = USR 1294
+20 LET e = K_INFO 7
 30 IF e>0 THEN PRINT "SEND refused, code ";e
 ```
 
@@ -551,7 +581,8 @@ The last-error code is *sticky*: it survives until the next failing
 call and is not cleared by success, so read it right after the command
 you are diagnosing.
 
-A failing `SAVE` (which does stop the program with report R) can be
+A failing `SAVE` (which does stop the program — report `F` for a name
+that breaks the rules, `R` for a write that failed) can be
 diagnosed the same way after the program stops: the code is there in
 last-error, with **step codes** 65329+ naming the exact save phase that
 died:
@@ -573,8 +604,11 @@ died:
 
 ### INFO — ask the kernel
 
-`POKE 23296,x` followed by `LET r = USR 1294` answers a family of
-questions, selected by x:
+`LET r = K_INFO x` (typed on the old MERGE key, chapter 3) asks the
+kernel a question and hands you the answer as a value. It works
+anywhere a value works: `LET t = K_INFO 1` reads your own task id,
+`PRINT K_INFO 3` prints the existing-tasks mask, `IF K_INFO 4 = 12
+THEN ...` tests a mask inline. The question is picked by x:
 
 | x | Answer (in r) |
 |---|---|
@@ -587,6 +621,11 @@ questions, selected by x:
 | 7 | the last error code (0 = none since boot) |
 | 8 | SD status byte: 128 + 2 if FAT32 + 1 if SDHC |
 | 24 | the stage where the last LOAD attempt stopped (15 = success) |
+
+(For completeness: the same call exists as a raw syscall, `USR 1294`
+with the selector poked into 23296 — see "The underlying USR
+interface" below. From BASIC you never need it; `K_INFO` does exactly
+the same and is far easier to type.)
 
 The masks are plain numbers built exactly like the SEND masks in
 chapter 6: bit n belongs to task n. So if `m` is the existing-tasks

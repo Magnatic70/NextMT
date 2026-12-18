@@ -402,8 +402,13 @@ build_m2() {
         # still covered by the 0767-07EF allowance; 31KJ: 3920 covers
         # the IPC-probe build's send_stub at $38E0, the plain build's
         # $38AC sits inside), 0D2D-0D2F (8c: EXPAND-ONE's CALL $0E00
-        # repointed at the wrapper; the stock LD B,$18 at $0D2B stays)
-        [[ "$mbase" == "nextmt_m4" || "$mbase" == "nextmt_m5" ]] && rrange="$rrange,060F-0610,0632-0633,1B12-1B14,1B15-1B16,14FA-1507,1525-1536,2500-2502,0890-08B3,0095-0204,006A-0072,1B02-1B05,1B06-1B08,1ADC-1ADE,1B0A-1B0F,386E-392D,0D2D-0D2F"
+        # repointed at the wrapper; the stock LD B,$18 at $0D2B stays).
+        # 10c: the range end extends past the 8c wrapper to 3955 --
+        # sc_kinfo (the $D5 K_INFO function, MERGE retired) sits at
+        # 392E-3955 in the dead filler, below the $39E0 spray strip
+        # 6a: cat_chunk (3956-396B) and 6aa: drv_tail (drv_parse's
+        # relocated body, 396C-39DA) continue the same filler
+        [[ "$mbase" == "nextmt_m4" || "$mbase" == "nextmt_m5" ]] && rrange="$rrange,060F-0610,0632-0633,1B12-1B14,1B15-1B16,14FA-1507,1525-1536,2500-2502,0890-08B3,0095-0204,006A-0072,1B02-1B05,1B06-1B08,1ADC-1ADE,1B0A-1B0F,386E-39DB,0D2D-0D2F"
         nex_romdiff "$nexpay" out/romdiff_${mbase#nextmt_}.txt "$rrange"
     fi
     LC_ALL=C perl -e 'local $/; my $diag = shift @ARGV; my $m4 = shift @ARGV; my $m5 = shift @ARGV; my $vz = shift @ARGV; my $n=<>;
@@ -474,9 +479,11 @@ build_m2() {
         # 31JV guard: the k_mkroom RET must be intact at $07A2
         exit 34 if ($m4 && substr($n,0x7A2,1) ne "\xC9");
         # 31KH sc_loop at $386E opens with CP $D3 (the TASK_N divert);
-        # CP $D6 (the RECV divert) sits at $3873
+        # 10c: CP $D5 (the K_INFO divert) sits at $3873, CP $D6 (the
+        # RECV divert) at $3878 (the 10c divert grew the relay by 5)
         exit 32 if ($m4 && substr($n,0x386E,2) ne "\xFE\xD3");
-        exit 35 if ($m4 && substr($n,0x3873,2) ne "\xFE\xD6");
+        exit 40 if ($m4 && substr($n,0x3873,2) ne "\xFE\xD5");
+        exit 35 if ($m4 && substr($n,0x3878,2) ne "\xFE\xD6");
         # 8c EXPAND-ONE scroll wrapper: the $0D2D CALL repointed at the
         # wrapper (stock LD B,$18 at $0D2B intact, stock POP AF/DEC A at
         # $0D30 intact); ROM half at $3920 = DI; NEXTREG $51,16 (the
@@ -488,6 +495,11 @@ build_m2() {
         exit 37 if ($m4 && substr($n,0x0D2D,3) ne "\xCD\x20\x39");
         exit 38 if ($m4 && substr($n,0x3920,5) ne "\xF3\xED\x91\x51\x10");
         exit 39 if ($m4 && substr($n,0x392C,2) ne "\xFB\xC9");
+        # 6aa: drv_parse at $0811 is now a 3-byte JP drv_tail ($396C)
+        exit 40 if ($m4 && substr($n,0x811,3) ne "\xC3\x6C\x39");
+        # 6aa: drv_tail ends with the two staged raises (F Invalid file
+        # name, O Drive# needed) at $39D7-$39DA
+        exit 41 if ($m4 && substr($n,0x39D8,4) ne "\xCF\x0E\xCF\x17");
         # 31JS 4c: sc_task opens with CALL SYNTAX-Z ($2530)
         exit 33 if ($m4 && substr($n,0x85E,3) ne "\xCD\x30\x25");
         # per-function wiring: both JP targets in the kernel window ($2000-
@@ -551,6 +563,8 @@ build_m2() {
         37) nex_die "8c: EXPAND-ONE CALL not repointed at \$0D2D" ;;
         38) nex_die "8c: EXPAND-ONE wrapper ROM half not present at \$3920" ;;
         39) nex_die "8c: EXPAND-ONE wrapper ei/ret tail not present at \$3935" ;;
+        40) nex_die "6aa: drv_parse JP drv_tail trampoline not present at \$0811" ;;
+        41) nex_die "6aa: drv_tail staged raises (F/O) not present at \$39D8" ;;
     esac
 
     # payload 2: kernel bank 8 -- k_tick at page 16 offset 0
