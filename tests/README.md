@@ -60,18 +60,20 @@ experiments and probes from past debug sessions.
   reads themselves are unconditional since 31DI
 - SPAWN_RUN: spawn error on empty `f$`; successful spawn = create + SD
   load + auto-RUN of the child
-- LOAD_BAS (USR 1354) is RETIRED from the suite (292023: with zero
-  kills executed the whole IPC phase passed -- spawn, roundtrips,
-  whoami, peek/whob -- and the run froze at the child's very first
-  USR 1354). Loading a BASIC file into a task is covered by
-  SPAWN_RUN instead; if the suite now passes end to end, the
-  function gets dumped from the kernel for good
+- LOAD_BAS (USR 1354) is REMOVED from the BASIC API (2026-12-18).
+  History: retired from the suite at 292023 (the run froze at the
+  child's first 1354); a later probe showed the far load worked (into
+  a booted task) but never auto-starts, and the near auto-start entered
+  at a stale line -- kill + TASK_N covers the use case, so the USR
+  entry now returns $FF01 (ERR_NOSYS). fn 13 stays in the kernel
+  (the keyword LOAD dispatches it). Loading a BASIC file into a task
+  is covered by SPAWN_RUN
 - CAT_TAP (USR 1477): root file count > 0; keyword `CAT` prints the SD
   root listing just before the final destructive test
 - drive 1 (second SD card): select via INFO x=20 (previous card
   returned), CAT the drive-1 root (count > 0 and x=8 status
   re-derived for the new card), then switch back to drive 0
-  (previous card = 1). The drive-1 LOAD round trip went with USR 1354
+  (previous card = 1)
 - keyword `LOAD "f"` auto-run into the caller (final, destructive test)
 - SAVE_BAS (USR 1364): phase 2 stub returns FF01 (65281)
 

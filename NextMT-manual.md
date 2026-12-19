@@ -662,7 +662,6 @@ always in the task making the call), then `USR <address>`:
 | 1324 | publish: `POKE 23296,ch`, `23297,value`, `23298/23299,mask` | the channel |
 | 1334 | read: `POKE 23296,ch` | the data byte |
 | 1344 | create+load task from the name in `f$` | the new task id |
-| 1354 | LOAD into a task: `POKE 23296,target` (255 = this task), name in `f$` | 0 |
 | 1364 | SAVE this task: name in `f$`, `POKE 23327,0` | 0 |
 | 1477 | catalogue into memory: the count, list at 23296 | the file count |
 | 1885 | soft reset (same as REBOOT) | never returns |

@@ -219,7 +219,7 @@ friends):
 | 7 / 8 | TASK_PAUSE / TASK_RESUME | 1304 / 1314 |
 | 9 / 10 | IPC_PUBLISH / IPC_READ | 1324 / 1334 |
 | 11 | SPAWN_RUN — create + optional load | 1344 |
-| 12 / 13 | SAVE_BAS / LOAD_BAS | 1364 / 1354 |
+| 12 / 13 | SAVE_BAS / LOAD_BAS (fn 13 is keyword-LOAD-only; its USR 1354 entry was removed — it returns NOSYS) | 1364 / — |
 | 14 / 15 | CAT_TAP / CAT_LIST (the CAT keyword's chunked walk) | 1477 / — |
 | 16 | ERASE | — |
 | 17 | TASK_CONTROL (pause/resume/show via TASK_C) | — |

@@ -264,10 +264,10 @@ STUB_RESUME     = $0522             ; USR 1314 (fn 8)
 STUB_PUBLISH    = $052C             ; USR 1324 (fn 9)
 STUB_READ       = $0536             ; USR 1334 (fn 10)
 STUB_SPAWN      = $0540             ; USR 1344 (fn 11, load/save proposal)
-STUB_LOAD       = $054A             ; USR 1354 (fn 13). 31CO removed it
-                                    ; (far mode uncured); 31DH reinstates:
-                                    ; the 31CW foff carry fix cured the load
-                                    ; engine, MTTEST needs the syscall
+STUB_LOAD       = $054A             ; USR 1354 (fn 13): REMOVED from the
+                                    ; BASIC API 2026-12-18 -- the stub
+                                    ; returns $FF01; fn 13 itself stays
+                                    ; (the keyword LOAD dispatches it)
 STUB_SAVE       = $0554             ; USR 1364 (fn 12, phase 2)
 STUB_RESET      = $075D             ; USR 1885 (no fn: one-way soft reset)
 LD_TRAMP_ROM    = $0560             ; LOAD/SAVE keyword trampoline (dead block)
@@ -906,24 +906,21 @@ stub_spawn:
 
         ORG STUB_LOAD
 stub_load:
-        ; 31DH: reinstated (31CO had `ld bc,$FF01; ret` here). The 31CO
-        ; verdict killed the BASIC API because a load targeting ANOTHER
-        ; task (PB_TARGET != caller) died at stage 14, sector 1 cycling
-        ; -- callee entries near a fresh 512-crossing were silently
-        ; vetoed (221648/221657/221704: e=0, o=449; the sole entering
-        ; refill came ~5655 crossing-only iterations in, 221610+). The
-        ; hunt continued anyway and 31CW found the real defect: the
-        ; FAT32 foff carry loss -- (clu&127)*4 dropped the carry in A,
-        ; so every cluster with (clu&127)>=64 read its chain entry at a
-        ; wrong offset (BIGFIL 48120: 480 -> 224), corrupting the load
-        ; data itself; CELLSO 291744 then completed the full engine on
-        ; hardware (stage 15, residue 0). With the engine cured the
-        ; syscall returns: USR 1354 with PB_TARGET = the caller or
-        ; another task, name from f$ (PB_NAMESRC=0) or inline.
-        di
-        push af
-        nextreg $51, PAGE_KERNEL
-        jp k_disp_load
+        ; 2026-12-18 (user verdict): USR 1354 is REMOVED from the BASIC
+        ; API for good.  The probe verdict: the far load works (into a
+        ; booted task) but never auto-starts, and kill+TASK_N already
+        ; covers "replace a task's program with a running one"; the
+        ; near load auto-starts at a stale PB_START line instead of the
+        ; TAP param1.  The stub returns $FF01 (ERR_NOSYS) the 31CO way;
+        ; fn 13 / k_sys_load STAYS -- the keyword LOAD trampoline
+        ; (ld_tramp: T_ADDR 1 + FN_SAVE_BAS) still dispatches it.
+        ld bc,$FF01
+        ret
+        nop
+        nop
+        nop
+        nop
+        nop
         nop
         ASSERT $ - stub_load == 10
         ASSERT $ == STUB_SAVE
@@ -4751,6 +4748,11 @@ tl_blk: db "BLOCKED "
 ; (BIGFIL 48120: 480 -> 224) -- and CELLSO 291744 completed the full
 ; spawn load on hardware (stage 15, parity residue 0). 31DH reinstates
 ; the live stub: USR 1354 is the BASIC load path again, near and far.
+; 2026-12-18: USR 1354 is removed for good (the stub returns $FF01) --
+; the far load never auto-starts (kill+TASK_N covers that) and the
+; near auto-start entered at a stale PB_START line.  THIS body stays:
+; the keyword LOAD (ld_tramp, T_ADDR 1 + FN_SAVE_BAS = 13) dispatches
+; here, so the fn is kernel-internal now, not a syscall.
 ; Params (kept for the trampoline's contract):
 ; PB_TARGET (id, $FF=caller), PB_TYPE (0=BASIC,1=CODE,2/3=DATA),
 ; PB_START/PB_LEN (CODE), name from f$ or inline at PB_NAME

@@ -46,6 +46,11 @@ Keyboard (the full table is in `README.md`):
   DELETE, arrow keys = the classic CS+5..8 cursors
 - the on-screen keyboard always works when a browser shortcut steals
   your combo
+- the mode buttons above the on-screen keyboard (ABC, K, SS, E, E+SS)
+  relabel its keys with what each key types in that editor mode -- the
+  labels are measured from the loaded ROM itself, so the custom
+  keyword layer (TASK_N, RECV, K_INFO, ...) labels itself whatever
+  build you run.  Display only: clicking a key still sends the raw key.
 
 Buttons: Reset, DRIVE, BREAK, Screenshot (a PNG plus the raw 6912-byte `.SCR` the
 hardware tooling uses), zoom 2x/3x/4x (3x is the default).

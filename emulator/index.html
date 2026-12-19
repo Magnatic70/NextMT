@@ -31,6 +31,20 @@
     h1 { font-size: 16px; margin: 4px 0 0; font-weight: 600; }
     p.hint { margin: 0; color: #889; font-size: 12px; }
     #vkb { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+    /* mode mnemonics (roadmap 21): relabel the on-screen keys with what
+       each key types in the selected editor mode -- display only */
+    #vkb-modes { display: flex; gap: 4px; justify-content: center; margin-top: 8px; }
+    .modebtn {
+      font: 11px/1.2 ui-monospace, monospace; padding: 4px 10px;
+      background: #2a2a32; color: #aa9; border: 1px solid #3c3c46;
+      border-radius: 4px; cursor: pointer;
+    }
+    .modebtn:hover { background: #38384a; }
+    .modebtn.active { background: #4c7a4c; color: #fff; border-color: #6fae6f; }
+    /* pulsing while the keymap measurement behind the button runs */
+    .modebtn.busy { animation: modepulse 0.8s ease-in-out infinite;
+      color: #ffd; pointer-events: none; }
+    @keyframes modepulse { 50% { background: #8a6c2f; } }
     .vkb-row { display: flex; gap: 4px; justify-content: center; }
     .vkb-key {
       font: 12px/1.2 ui-monospace, monospace; padding: 7px 0; width: 52px;
@@ -41,6 +55,7 @@
     .vkb-key:hover { background: #38384a; }
     .vkb-key.down { background: #4c7a4c; border-color: #6fae6f; }
     .vkb-key.wide { width: 92px; font-size: 10px; }
+    .vkb-key.tok { font-size: 8px; line-height: 1.3; }
   </style>
 </head>
 <body>
@@ -81,13 +96,17 @@
     <button id="z4">4x</button>
   </div>
   <canvas id="screen" width="320" height="256"></canvas>
+  <div id="vkb-modes"></div>
   <div id="vkb"></div>
   <div id="status"><span class="led" id="led"></span>no machine loaded</div>
   <p class="hint">Keys: bare = K/L mode, Ctrl = Caps Shift, Alt = Symbol Shift,
   Shift+letter = upper case. DRIVE = F2. BREAK = Shift+Space (or hold the
   button). Esc = E-mode entry (CS+SS together);
   then Alt+digits type the E-layer tokens (Alt+4 = TASK_N etc.). The on-screen
-  keyboard always works when a browser shortcut steals the combo. The last
+  keyboard always works when a browser shortcut steals the combo. The mode
+  buttons above the keyboard relabel its keys with what each key types in
+  that mode (measured from the loaded ROM); clicking a key still sends the
+  raw key. The last
   loaded ROM and both card images are remembered: reload the page and the
   whole session (ROM + cards, with their written files) comes back; card
   changes are also saved when the window closes.</p>

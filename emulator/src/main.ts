@@ -21,6 +21,13 @@ import { Keyboard } from "./vm/keyboard.ts";
 import { SdCard } from "./vm/sd.ts";
 import { Sync5Endpoint } from "./vm/sync5.ts";
 import { FatVolume } from "./vm/fat.ts";
+import {
+  startKeymapSession,
+  KEYMAP_KEYS,
+  type KeymapResult,
+  type KeymapSession,
+  type MeasuredMode,
+} from "./vm/keymap.ts";
 import { saveCard, loadCard, clearCard, saveRom, loadRom } from "./persist.ts";
 
 const canvas = document.getElementById("screen") as HTMLCanvasElement;
@@ -52,6 +59,13 @@ for (const [id, cls] of [["z2", ""], ["z3", "z3"], ["z4", "z4"]] as const) {
 (document.getElementById("z3") as HTMLButtonElement).click(); // default: 3x
 
 let machine: Machine | null = null;
+// the loaded ROM bytes, kept for the keymap measurement (roadmap 21)
+let romBytes: Uint8Array | null = null;
+// keymap-measurement state: declared early because startMachine (below)
+// resets it -- the mode buttons themselves are built further down
+let curMode = "ABC";
+let keymap: KeymapResult | null = null;
+const modeBtns = new Map<string, HTMLButtonElement>();
 
 /** boot `data` as the machine: shared by the file picker and the
  *  session-restore path.  Returns false when the .nex is rejected. */
@@ -65,6 +79,8 @@ function startMachine(data: Uint8Array, name: string): boolean {
     ledEl.className = "led warn";
     return false;
   }
+  romBytes = data;
+  resetModeButtons(); // fresh ROM: labels revert to ABC, map remeasured lazily
   resetBtn.disabled = false;
   driveBtn.disabled = false;
   breakBtn.disabled = false;
@@ -519,6 +535,138 @@ function updateVkb(): void {
   for (const [name, b] of vkbButtons) {
     b.classList.toggle("down", machine.keys.down.has(name));
   }
+}
+
+// ---- keyboard mode mnemonics (roadmap 21) ---------------------------------
+// Display only: clicking a mode button relabels the on-screen keys with
+// what each key types in that editor mode; clicking a key still sends
+// the raw matrix key.  The labels are MEASURED from the loaded ROM on a
+// private throwaway machine (vm/keymap.ts), so every custom keyword
+// layer (TASK_N, RECV, TASK_L, K_INFO, ...) labels itself automatically,
+// whatever build is loaded.
+
+// [button title, mode key] -- the mode key is what the measured map and
+// curMode use ("ESS", not the display "E+SS")
+const MODE_BTNS = [
+  ["ABC", "ABC"],
+  ["K", "K"],
+  ["SS", "SS"],
+  ["E", "E"],
+  ["E+SS", "ESS"],
+] as const;
+const modesEl = document.getElementById("vkb-modes")!;
+
+for (const [title, mode] of MODE_BTNS) {
+  const b = document.createElement("button");
+  b.className = "modebtn" + (mode === "ABC" ? " active" : "");
+  b.textContent = title;
+  b.disabled = true;
+  b.addEventListener("click", () => setMode(mode));
+  modeBtns.set(mode, b);
+  modesEl.appendChild(b);
+}
+
+function applyModeLabels(): void {
+  for (const [name, b] of vkbButtons) {
+    const raw = curMode === "ABC" || !keymap ? null : keymap[curMode as "K"][name];
+    // keywords measure with a trailing space the ROM inserts; the
+    // button shows the trimmed text; nothing typed -> the default label
+    const label = raw == null ? "" : raw.trim();
+    b.textContent = label || VKB_LABEL[name] || name;
+    b.classList.toggle("tok", label.length > 1);
+  }
+}
+
+function setActiveButtons(mode: string): void {
+  for (const [id, b] of modeBtns) b.classList.toggle("active", id === mode);
+}
+
+// the measurement runs in chunks -- one boot walk, then one chunk per
+// mode (~1 s each) -- yielding to the browser between chunks so the
+// progress counter and the pulsing button actually paint; the clicked
+// mode is measured first, so its labels appear after the first chunk
+const MEASURE_TITLES: Record<string, string> = {
+  K: "K", L: "ABC", SS: "SS", E: "E", ESS: "E+SS",
+};
+let measuring = false;
+let modeGen = 0; // bumped by every startMachine; aborts stale runs
+
+function setMode(mode: string): void {
+  if (mode !== "ABC" && !keymap && romBytes && !measuring) {
+    measuring = true;
+    const gen = modeGen;
+    const bytes = romBytes;
+    for (const b of modeBtns.values()) b.disabled = true;
+    const btn = modeBtns.get(mode)!;
+    btn.classList.add("busy");
+    keymap = { L: {}, K: {}, SS: {}, E: {}, ESS: {} };
+    curMode = mode;
+    setActiveButtons(mode);
+
+    // boot first, then the clicked mode, then the rest
+    let session: KeymapSession | null = null;
+    const steps: { title: string; run: () => void }[] = [
+      {
+        title: "boot",
+        run: () => {
+          session = startKeymapSession(bytes, KEYMAP_KEYS);
+        },
+      },
+    ];
+    const rest: MeasuredMode[] =
+      (["K", "L", "SS", "E", "ESS"] as MeasuredMode[]).filter((x) => x !== mode);
+    for (const mn of [mode as MeasuredMode, ...rest]) {
+      steps.push({
+        title: MEASURE_TITLES[mn] ?? mn,
+        run: () => {
+          keymap![mn as "K"] = session!.measure(mn);
+          applyModeLabels(); // labels appear chunk by chunk
+        },
+      });
+    }
+
+    const step = (i: number): void => {
+      if (gen !== modeGen) {
+        // a new ROM was loaded mid-measurement: drop this stale run
+        measuring = false;
+        btn.classList.remove("busy");
+        return;
+      }
+      if (i >= steps.length) {
+        measuring = false;
+        btn.classList.remove("busy");
+        for (const b of modeBtns.values()) b.disabled = !machine;
+        statusEl.textContent = "running";
+        return;
+      }
+      statusEl.textContent =
+        `measuring keyboard map (${i + 1}/${steps.length}: ${steps[i]!.title}) ...`;
+      // let the status paint before this chunk's synchronous run
+      setTimeout(() => {
+        steps[i]!.run();
+        step(i + 1);
+      }, 30);
+    };
+    step(0);
+    return;
+  }
+  if (measuring) return;
+  curMode = mode;
+  setActiveButtons(mode);
+  applyModeLabels();
+}
+
+function resetModeButtons(): void {
+  keymap = null;
+  curMode = "ABC";
+  measuring = false;
+  modeGen++; // abort a measurement still running for the previous ROM
+  for (const [id, b] of modeBtns) {
+    b.disabled = !machine;
+    b.classList.remove("busy");
+    b.classList.toggle("active", id === "ABC");
+  }
+  applyModeLabels();
 }
 
 // ---- 50 Hz pacing -----------------------------------------------------------

@@ -447,10 +447,10 @@ build_m2() {
         exit 21 if ($m4 && substr($n,0x536,7) ne "\xF3\xF5\xED\x91\x51\x10\xC3");
         # M4-only: load/save stubs (2026-11-19) at $0540 / $054A / $0554
         exit 22 if ($m4 && substr($n,0x540,7) ne "\xF3\xF5\xED\x91\x51\x10\xC3");
-        # M4-only: LOAD stub -- 31DH reinstates USR 1354 (the 31CW foff
-        # carry fix cured the far mode 31CO had stubbed out): the slot
-        # holds the hardened stub shape again (DI; PUSH AF; NEXTREG; JP)
-        exit 23 if ($m4 && substr($n,0x54A,7) ne "\xF3\xF5\xED\x91\x51\x10\xC3");
+        # M4-only: LOAD stub -- USR 1354 REMOVED from the BASIC API
+        # (2026-12-18): the slot returns $FF01 (LD BC,$FF01 / RET / NOPs);
+        # fn 13 itself stays (the keyword LOAD trampoline dispatches it)
+        exit 23 if ($m4 && substr($n,0x54A,7) ne "\x01\x01\xFF\xC9\x00\x00\x00");
         exit 24 if ($m4 && substr($n,0x554,7) ne "\xF3\xF5\xED\x91\x51\x10\xC3");
         # M4-only: SA-ALL at $075A patched with JP $0560 (LOAD keyword tramp)
         exit 25 if ($m4 && substr($n,0x75A,3) ne "\xC3\x60\x05");
